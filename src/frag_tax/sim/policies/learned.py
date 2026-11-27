@@ -166,11 +166,15 @@ class LearnedPlanAllocator(AllocatorPolicy):
         if p is None:
             return
         block = tuple(self._tokens[-p:])
-        if self._plan is not None and self._plan.signature == block:
-            self._synced = True
-            self._ordinal = 0
-            self.locks += 1
-            return
+        if self._plan is not None:
+            sig = self._plan.signature
+            if len(sig) == len(block):
+                for r in range(len(sig)):  # the same cycle seen from a different phase
+                    if sig[r:] + sig[:r] == block:
+                        self._synced = True
+                        self._ordinal = r
+                        self.locks += 1
+                        return
         allocs, offsets, arena = solve_cyclic_plan(list(block))
         if not allocs:
             return
@@ -194,8 +198,7 @@ class LearnedPlanAllocator(AllocatorPolicy):
             self.fallback.device = DeviceModel(capacity_bytes=max(avail - self._arena_bytes, 0))
 
     def _desync(self) -> None:
-        if self._synced:
-            self.desyncs += 1
+        self.desyncs += 1
         self._synced = False
         self._next_check = len(self._tokens) + 64
 

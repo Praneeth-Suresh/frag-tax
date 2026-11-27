@@ -53,12 +53,11 @@ class BuddyAllocator(AllocatorPolicy):
     def _order_for(size: int, min_order: int) -> int:
         return max((size - 1).bit_length(), min_order)
 
-    def _take(self, region: _Region, order: int) -> int | None:
+    def _take(self, region: _Region, order: int) -> int:
         k = order
         while k <= region.order and not region.free.get(k):
             k += 1
-        if k > region.order:
-            return None
+        assert k <= region.order, "caller must ensure a sufficiently large free block exists"
         off = min(region.free[k])
         region.free[k].remove(off)
         while k > order:
@@ -78,7 +77,7 @@ class BuddyAllocator(AllocatorPolicy):
                     reg = _Region(r_order)
                     self._regions.append(reg)
                     self._reserved += 1 << r_order
-                    got = (reg, self._take(reg, order) or 0)
+                    got = (reg, self._take(reg, order))
             if got is not None:
                 break
             if attempt == 0:
@@ -105,9 +104,7 @@ class BuddyAllocator(AllocatorPolicy):
                     break
         if best is None:
             return None
-        off = self._take(best[1], order)
-        assert off is not None
-        return best[1], off
+        return best[1], self._take(best[1], order)
 
     def free_requested(self, h: Handle, t: int = 0) -> None:
         """Program-level free (memory stays unusable until completion)."""

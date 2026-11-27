@@ -421,7 +421,7 @@ def replay(
             policy.empty_cache(ev.t_us)
             _finish_group(val, policy, pending_out, fail)
             pending_out = []
-        elif k is EventKind.OOM:
+        else:  # EventKind.OOM: a failed allocation attempt
             n_inputs += 1
             if native is None:
                 pending_out = []

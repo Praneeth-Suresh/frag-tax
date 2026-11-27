@@ -95,6 +95,8 @@ def make_fake_with_sync_and_empty(conf: str = "") -> Trace:
     with rec:
         a = ft.malloc(30 * MiB)
         ft.mem.free(a, defer=True)  # pending: cannot be reused
+        tmp = ft.malloc(MiB)  # something between the free and the sync
+        ft.mem.free(tmp)
         b = ft.malloc(40 * MiB)  # triggers sync + release + retry
         ft.mem.free(b)
         ft.cuda.empty_cache()
