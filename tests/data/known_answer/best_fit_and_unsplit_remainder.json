@@ -1,0 +1,76 @@
+{
+ "note": "Holes of 4MiB and 6MiB; a 5MiB request takes the 6MiB hole (smallest that fits) and the 1MiB remainder is not split (needs >1MiB), so allocated counts 6MiB.",
+ "conf": "",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "x1",
+   "size": "3MiB",
+   "reserved": "20MiB",
+   "allocated": "3MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "x2",
+   "size": "4MiB",
+   "reserved": "20MiB",
+   "allocated": "7MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "x3",
+   "size": "3MiB",
+   "reserved": "20MiB",
+   "allocated": "10MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "x4",
+   "size": "6MiB",
+   "reserved": "20MiB",
+   "allocated": "16MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "x5",
+   "size": "4MiB",
+   "reserved": "20MiB",
+   "allocated": "20MiB"
+  },
+  {
+   "op": "free",
+   "id": "x2",
+   "reserved": "20MiB",
+   "allocated": "16MiB"
+  },
+  {
+   "op": "free",
+   "id": "x4",
+   "reserved": "20MiB",
+   "allocated": "10MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "y",
+   "size": "5MiB",
+   "reserved": "20MiB",
+   "allocated": "16MiB",
+   "requested": "15MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "z",
+   "size": "4MiB",
+   "reserved": "20MiB",
+   "allocated": "20MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "w",
+   "size": "2MiB",
+   "reserved": "40MiB",
+   "allocated": "22MiB"
+  }
+ ]
+}

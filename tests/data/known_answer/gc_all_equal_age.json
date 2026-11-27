@@ -1,0 +1,66 @@
+{
+ "note": "garbage_collection_threshold:0.5 with memory fraction 1.0 of 100MiB. Four cached 20MiB blocks all have age 1 = average, so one GC pass frees all of them.",
+ "conf": "garbage_collection_threshold:0.5,per_process_memory_fraction:1.0",
+ "capacity": "100MiB",
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "A",
+   "size": "20MiB",
+   "reserved": "20MiB",
+   "allocated": "20MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "B",
+   "size": "20MiB",
+   "reserved": "40MiB",
+   "allocated": "40MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "C",
+   "size": "20MiB",
+   "reserved": "60MiB",
+   "allocated": "60MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "D",
+   "size": "20MiB",
+   "reserved": "80MiB",
+   "allocated": "80MiB"
+  },
+  {
+   "op": "free",
+   "id": "A",
+   "reserved": "80MiB",
+   "allocated": "60MiB"
+  },
+  {
+   "op": "free",
+   "id": "B",
+   "reserved": "80MiB",
+   "allocated": "40MiB"
+  },
+  {
+   "op": "free",
+   "id": "C",
+   "reserved": "80MiB",
+   "allocated": "20MiB"
+  },
+  {
+   "op": "free",
+   "id": "D",
+   "reserved": "80MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "alloc",
+   "id": "F",
+   "size": "30MiB",
+   "reserved": "30MiB",
+   "allocated": "30MiB"
+  }
+ ]
+}

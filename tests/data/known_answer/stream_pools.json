@@ -1,0 +1,37 @@
+{
+ "note": "Blocks are never shared across streams; the same stream reuses its cache.",
+ "conf": "",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "2MiB",
+   "reserved": "20MiB",
+   "allocated": "2MiB",
+   "stream": 0
+  },
+  {
+   "op": "free",
+   "id": "a",
+   "reserved": "20MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "2MiB",
+   "reserved": "40MiB",
+   "allocated": "2MiB",
+   "stream": 1
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "2MiB",
+   "reserved": "40MiB",
+   "allocated": "4MiB",
+   "stream": 0
+  }
+ ]
+}

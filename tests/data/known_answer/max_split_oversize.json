@@ -1,0 +1,52 @@
+{
+ "note": "max_split_size_mb:40. Oversize (>=40MiB) blocks are never split, never serve smaller requests, and serve requests within max_non_split_rounding (20MiB) below their size.",
+ "conf": "max_split_size_mb:40",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "50MiB",
+   "reserved": "50MiB",
+   "allocated": "50MiB"
+  },
+  {
+   "op": "free",
+   "id": "a",
+   "reserved": "50MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "10MiB",
+   "reserved": "60MiB",
+   "allocated": "10MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "45MiB",
+   "reserved": "60MiB",
+   "allocated": "60MiB",
+   "requested": "55MiB"
+  },
+  {
+   "op": "free",
+   "id": "c",
+   "reserved": "60MiB",
+   "allocated": "10MiB"
+  },
+  {
+   "op": "free",
+   "id": "b",
+   "reserved": "60MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "empty_cache",
+   "reserved": "0B",
+   "allocated": "0B"
+  }
+ ]
+}

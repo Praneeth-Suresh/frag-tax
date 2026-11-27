@@ -1,0 +1,39 @@
+{
+ "note": "Capacity 64MiB. A cached 30MiB segment is released when the 40MiB cudaMalloc fails, then the retry succeeds. The second 40MiB request cannot succeed: OOM.",
+ "conf": "",
+ "capacity": "64MiB",
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "30MiB",
+   "reserved": "30MiB",
+   "allocated": "30MiB"
+  },
+  {
+   "op": "free",
+   "id": "a",
+   "reserved": "30MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "40MiB",
+   "reserved": "40MiB",
+   "allocated": "40MiB",
+   "num_alloc_retries": 1,
+   "num_ooms": 0
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "40MiB",
+   "reserved": "40MiB",
+   "allocated": "40MiB",
+   "oom": true,
+   "num_ooms": 1,
+   "num_alloc_retries": 2
+  }
+ ]
+}

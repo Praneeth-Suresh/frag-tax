@@ -1,0 +1,23 @@
+{
+ "note": "Capacity 30MiB. The second 16MiB request needs a second 20MiB page: cuMemCreate fails, nothing can be unmapped, OOM.",
+ "conf": "expandable_segments:True",
+ "capacity": "30MiB",
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "16MiB",
+   "reserved": "20MiB",
+   "allocated": "16MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "16MiB",
+   "reserved": "20MiB",
+   "allocated": "16MiB",
+   "oom": true,
+   "num_ooms": 1
+  }
+ ]
+}

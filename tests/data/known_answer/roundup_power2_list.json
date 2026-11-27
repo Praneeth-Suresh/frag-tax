@@ -1,0 +1,14 @@
+{
+ "note": "roundup_power2_divisions:[1:2,>:8]: intervals above 1MiB use 8 divisions: 3MiB+1B -> 2MiB + 5*256KiB = 3.25MiB.",
+ "conf": "roundup_power2_divisions:[1:2,>:8]",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "3MiB+1B",
+   "reserved": "20MiB",
+   "allocated": "3407872B"
+  }
+ ]
+}

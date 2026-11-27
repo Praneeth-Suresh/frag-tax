@@ -1,0 +1,21 @@
+{
+ "note": "roundup_power2_divisions:4. 3MiB+1B lies in [2MiB,4MiB) split in 4: 2,2.5,3,3.5MiB -> 3.5MiB. 3000B <= 512*4*... : size>2048 so 3000 -> 2048+512k -> 3072.",
+ "conf": "roundup_power2_divisions:4",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "3MiB+1B",
+   "reserved": "20MiB",
+   "allocated": "3670016B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "3000B",
+   "reserved": "22MiB",
+   "allocated": "3670016B+3072B"
+  }
+ ]
+}

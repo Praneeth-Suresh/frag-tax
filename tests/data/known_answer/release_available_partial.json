@@ -1,0 +1,28 @@
+{
+ "note": "max_split_size_mb:40, capacity 100MiB. The 60MiB request releases the cached 50MiB oversize block (partial: 50<60 so release_available returns false), then release_cached finds nothing and the retry succeeds.",
+ "conf": "max_split_size_mb:40",
+ "capacity": "100MiB",
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "50MiB",
+   "reserved": "50MiB",
+   "allocated": "50MiB"
+  },
+  {
+   "op": "free",
+   "id": "a",
+   "reserved": "50MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "60MiB",
+   "reserved": "60MiB",
+   "allocated": "60MiB",
+   "num_alloc_retries": 1
+  }
+ ]
+}

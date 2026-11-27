@@ -1,0 +1,29 @@
+{
+ "note": "Capacity 20MiB. A pending free blocks reuse; when cudaMalloc(18MiB) fails the allocator synchronizes, the 20MiB segment becomes whole and is released, then 18MiB is allocated.",
+ "conf": "",
+ "capacity": "20MiB",
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "3MiB",
+   "reserved": "20MiB",
+   "allocated": "3MiB"
+  },
+  {
+   "op": "free_requested",
+   "id": "a",
+   "reserved": "20MiB",
+   "allocated": "0B",
+   "active": "3MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "18MiB",
+   "reserved": "18MiB",
+   "allocated": "18MiB",
+   "num_alloc_retries": 1
+  }
+ ]
+}

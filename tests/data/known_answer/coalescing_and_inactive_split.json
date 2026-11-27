@@ -1,0 +1,55 @@
+{
+ "note": "Segment 20MiB: [a5][b5][c5][tail5]. Free blocks that sit between live blocks cannot merge. inactive_split counts free blocks that have a neighbour.",
+ "conf": "",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "5MiB",
+   "reserved": "20MiB",
+   "allocated": "5MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "5MiB",
+   "reserved": "20MiB",
+   "allocated": "10MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "5MiB",
+   "reserved": "20MiB",
+   "allocated": "15MiB",
+   "inactive_split": "5MiB"
+  },
+  {
+   "op": "free",
+   "id": "b",
+   "reserved": "20MiB",
+   "allocated": "10MiB",
+   "inactive_split": "10MiB"
+  },
+  {
+   "op": "free",
+   "id": "c",
+   "reserved": "20MiB",
+   "allocated": "5MiB",
+   "inactive_split": "15MiB"
+  },
+  {
+   "op": "free",
+   "id": "a",
+   "reserved": "20MiB",
+   "allocated": "0B",
+   "inactive_split": "0B"
+  },
+  {
+   "op": "empty_cache",
+   "reserved": "0B",
+   "allocated": "0B"
+  }
+ ]
+}

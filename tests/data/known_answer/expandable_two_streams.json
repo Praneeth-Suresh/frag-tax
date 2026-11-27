@@ -1,0 +1,23 @@
+{
+ "note": "One expandable segment per (pool, stream).",
+ "conf": "expandable_segments:True",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "2MiB",
+   "reserved": "20MiB",
+   "allocated": "2MiB",
+   "stream": 0
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "2MiB",
+   "reserved": "40MiB",
+   "allocated": "4MiB",
+   "stream": 1
+  }
+ ]
+}

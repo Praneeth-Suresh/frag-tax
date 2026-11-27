@@ -1,0 +1,14 @@
+{
+ "note": "large_segment_size_mb:32 changes the segment used for 1-10MiB requests.",
+ "conf": "large_segment_size_mb:32",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "2MiB",
+   "reserved": "32MiB",
+   "allocated": "2MiB"
+  }
+ ]
+}

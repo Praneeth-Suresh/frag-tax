@@ -282,6 +282,7 @@ def replay(
         _sync_inferred_mask(events) if opt.infer_sync and native is not None else [False] * len(events)
     )
     immediate_free = not trace.has_free_completed
+    policy.prepare(trace)
     handles: dict[int, Handle] = {}
     dropped: set[int] = set()
 

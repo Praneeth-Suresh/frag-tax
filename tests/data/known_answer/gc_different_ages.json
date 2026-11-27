@@ -1,0 +1,53 @@
+{
+ "note": "Only blocks older than the average age are collected, and the pass stops after it has reclaimed the target: A (age 2) goes; B and C (age 1) stay. D=45MiB gets a 46MiB segment (round to 2MiB) and the 1MiB remainder is not split, so reserved=50+46.",
+ "conf": "garbage_collection_threshold:0.5,per_process_memory_fraction:1.0",
+ "capacity": "100MiB",
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "A",
+   "size": "20MiB",
+   "reserved": "20MiB",
+   "allocated": "20MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "B",
+   "size": "20MiB",
+   "reserved": "40MiB",
+   "allocated": "40MiB"
+  },
+  {
+   "op": "free",
+   "id": "A",
+   "reserved": "40MiB",
+   "allocated": "20MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "C",
+   "size": "30MiB",
+   "reserved": "70MiB",
+   "allocated": "50MiB"
+  },
+  {
+   "op": "free",
+   "id": "B",
+   "reserved": "70MiB",
+   "allocated": "30MiB"
+  },
+  {
+   "op": "free",
+   "id": "C",
+   "reserved": "70MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "alloc",
+   "id": "D",
+   "size": "45MiB",
+   "reserved": "96MiB",
+   "allocated": "46MiB"
+  }
+ ]
+}

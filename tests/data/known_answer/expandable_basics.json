@@ -1,0 +1,51 @@
+{
+ "note": "Pages: 2MiB small pool, 20MiB large pool. A 30MiB request reuses the 17MiB free tail and maps one more 20MiB page (the free tail merges with the new page). empty_cache unmaps wholly-free pages.",
+ "conf": "expandable_segments:True",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "100B",
+   "reserved": "2MiB",
+   "allocated": "512B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "3MiB",
+   "reserved": "22MiB",
+   "allocated": "3MiB+512B"
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "30MiB",
+   "reserved": "42MiB",
+   "allocated": "33MiB+512B"
+  },
+  {
+   "op": "free",
+   "id": "c",
+   "reserved": "42MiB",
+   "allocated": "3MiB+512B"
+  },
+  {
+   "op": "free",
+   "id": "b",
+   "reserved": "42MiB",
+   "allocated": "512B"
+  },
+  {
+   "op": "free",
+   "id": "a",
+   "reserved": "42MiB",
+   "allocated": "0B"
+  },
+  {
+   "op": "empty_cache",
+   "reserved": "0B",
+   "allocated": "0B"
+  }
+ ]
+}

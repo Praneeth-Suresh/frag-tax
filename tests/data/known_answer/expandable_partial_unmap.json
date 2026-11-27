@@ -1,0 +1,92 @@
+{
+ "note": "8x16MiB maps 7 pages (140MiB). Freeing the first four leaves a 64MiB free block; empty_cache unmaps only the 3 pages (60MiB) wholly inside it.",
+ "conf": "expandable_segments:True",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "0",
+   "size": "16MiB",
+   "reserved": "20MiB",
+   "allocated": "16MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "1",
+   "size": "16MiB",
+   "reserved": "40MiB",
+   "allocated": "32MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "2",
+   "size": "16MiB",
+   "reserved": "60MiB",
+   "allocated": "48MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "3",
+   "size": "16MiB",
+   "reserved": "80MiB",
+   "allocated": "64MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "4",
+   "size": "16MiB",
+   "reserved": "80MiB",
+   "allocated": "80MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "5",
+   "size": "16MiB",
+   "reserved": "100MiB",
+   "allocated": "96MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "6",
+   "size": "16MiB",
+   "reserved": "120MiB",
+   "allocated": "112MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "7",
+   "size": "16MiB",
+   "reserved": "140MiB",
+   "allocated": "128MiB"
+  },
+  {
+   "op": "free",
+   "id": "0",
+   "reserved": "140MiB",
+   "allocated": "112MiB"
+  },
+  {
+   "op": "free",
+   "id": "1",
+   "reserved": "140MiB",
+   "allocated": "96MiB"
+  },
+  {
+   "op": "free",
+   "id": "2",
+   "reserved": "140MiB",
+   "allocated": "80MiB"
+  },
+  {
+   "op": "free",
+   "id": "3",
+   "reserved": "140MiB",
+   "allocated": "64MiB"
+  },
+  {
+   "op": "empty_cache",
+   "reserved": "80MiB",
+   "allocated": "64MiB"
+  }
+ ]
+}

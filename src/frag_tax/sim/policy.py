@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, TypeVar
 
 from frag_tax.sim.config import DeviceModel
-from frag_tax.trace.schema import EventKind
+from frag_tax.trace.schema import EventKind, Trace
 
 Handle = int
 """Opaque id of a live allocation."""
@@ -103,6 +103,9 @@ class AllocatorPolicy(ABC):
         """Sizes of cached free blocks that could serve a request, for fragmentation ratios."""
 
     # -- optional hooks -----------------------------------------------------------------
+    def prepare(self, trace: Trace) -> None:  # noqa: B027 - optional hook
+        """Called once before replay. Offline policies read the whole trace here; online ones must not."""
+
     def finish(self) -> None:  # noqa: B027 - optional hook
         """Called once after the last event. Default: nothing."""
 
@@ -144,11 +147,15 @@ def available_policies() -> list[str]:
 
 
 def create_policy(name: str, **kwargs: Any) -> AllocatorPolicy:
-    """Instantiate a registered policy.
+    """Instantiate a registered policy. ``"pytorch_native@expandable_segments:True"`` passes the
+    text after ``@`` as the ``conf`` keyword.
 
     Raises:
         KeyError: for an unknown name (the message lists the valid ones).
     """
+    name, _, conf = name.partition("@")
+    if conf:
+        kwargs.setdefault("conf", conf)
     try:
         factory = _REGISTRY[name]
     except KeyError:

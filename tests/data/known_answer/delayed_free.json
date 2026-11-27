@@ -1,0 +1,57 @@
+{
+ "note": "free_requested keeps the block unusable (event pending): allocated drops, active does not, and neighbours cannot merge with it until free_completed.",
+ "conf": "",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "3MiB",
+   "reserved": "20MiB",
+   "allocated": "3MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "3MiB",
+   "reserved": "20MiB",
+   "allocated": "6MiB"
+  },
+  {
+   "op": "free_requested",
+   "id": "a",
+   "reserved": "20MiB",
+   "allocated": "3MiB",
+   "active": "6MiB"
+  },
+  {
+   "op": "free",
+   "id": "b",
+   "reserved": "20MiB",
+   "allocated": "0B",
+   "active": "3MiB"
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "17MiB",
+   "reserved": "20MiB",
+   "allocated": "17MiB"
+  },
+  {
+   "op": "free",
+   "id": "c",
+   "reserved": "20MiB",
+   "allocated": "0B",
+   "active": "3MiB"
+  },
+  {
+   "op": "free_completed",
+   "id": "a",
+   "reserved": "20MiB",
+   "allocated": "0B",
+   "active": "0B",
+   "inactive_split": "0B"
+  }
+ ]
+}

@@ -1,0 +1,39 @@
+{
+ "note": "1MiB+1 is large; 1-10MiB uses 20MiB segment; >=10MiB rounds to 2MiB; remaining must be STRICTLY >1MiB to split in the large pool.",
+ "conf": "",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "1MiB+1B",
+   "reserved": "20MiB",
+   "allocated": "1MiB+512B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "10MiB",
+   "reserved": "20MiB",
+   "allocated": "11MiB+512B"
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "11MiB",
+   "reserved": "32MiB",
+   "allocated": "23MiB+512B"
+  },
+  {
+   "op": "free",
+   "id": "c",
+   "reserved": "32MiB",
+   "allocated": "11MiB+512B"
+  },
+  {
+   "op": "empty_cache",
+   "reserved": "20MiB",
+   "allocated": "11MiB+512B"
+  }
+ ]
+}

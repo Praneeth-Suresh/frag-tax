@@ -1,0 +1,45 @@
+{
+ "note": "Rules: round_size min 512 (L3207); <=1MiB -> small pool, 2MiB segment (L3857); small split if remaining>=512 (L3837); best fit; coalescing; empty_cache releases unsplit segments.",
+ "conf": "",
+ "capacity": null,
+ "ops": [
+  {
+   "op": "alloc",
+   "id": "a",
+   "size": "100B",
+   "reserved": "2MiB",
+   "allocated": "512B"
+  },
+  {
+   "op": "alloc",
+   "id": "b",
+   "size": "1MiB",
+   "reserved": "2MiB",
+   "allocated": "1MiB+512B"
+  },
+  {
+   "op": "alloc",
+   "id": "c",
+   "size": "1MiB",
+   "reserved": "4MiB",
+   "allocated": "2MiB+512B"
+  },
+  {
+   "op": "free",
+   "id": "a",
+   "reserved": "4MiB",
+   "allocated": "2MiB"
+  },
+  {
+   "op": "free",
+   "id": "b",
+   "reserved": "4MiB",
+   "allocated": "1MiB"
+  },
+  {
+   "op": "empty_cache",
+   "reserved": "2MiB",
+   "allocated": "1MiB"
+  }
+ ]
+}
