@@ -3,7 +3,7 @@
 An instance is a set of items ``(start, end, size)``: the item occupies ``size`` bytes during the
 half-open time interval ``[start, end)``. Time is the index of the trace event, so two items
 overlap iff one is allocated before the other is freed. Items that are never freed end at
-``horizon``.
+``horizon``; blocks live before the trace started begin at time ``-1``.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ class Instance:
             elif e.kind is end_kind or (not has_completed and e.kind is EventKind.FREE_REQUESTED):
                 if e.addr in open_:
                     s, sz, st = open_.pop(e.addr)
-                    items.append(Item(max(s, 0), i, sz, st))
+                    items.append(Item(s, i, sz, st))
         horizon = len(trace.events)
-        items.extend(Item(max(s, 0), horizon, sz, st) for s, sz, st in open_.values())
+        items.extend(Item(s, horizon, sz, st) for s, sz, st in open_.values())
         return cls(tuple(sorted(items, key=lambda it: (it.start, it.end, it.size))), horizon)

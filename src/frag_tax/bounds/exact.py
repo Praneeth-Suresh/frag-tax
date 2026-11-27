@@ -2,8 +2,8 @@
 
 Normal form: some optimal packing places every item at offset 0 or directly on top of another
 item (``offset = offset_j + size_j``) it overlaps in time, because pushing an item down until it
-touches the floor or an overlapping item never increases the peak. We branch over items in a fixed
-order and over those candidate offsets.
+touches the floor or an overlapping item never increases the peak. Items are placed in increasing
+offset order, so we branch over *which* item comes next and over those candidate offsets.
 """
 
 from __future__ import annotations
@@ -28,35 +28,39 @@ def exact_opt(inst: Instance, *, max_items: int = 9) -> int:
 
     best = best_packing(inst).peak
     floor = lb0(inst)
-    order = sorted(range(n), key=lambda i: -items[i].size)
     offs: dict[int, int] = {}
+    todo = set(range(n))
 
-    def rec(k: int, peak: int) -> None:
+    def rec(peak: int) -> None:
         nonlocal best
         if peak >= best:
             return
-        if k == n:
+        if not todo:
             best = peak
             return
-        i = order[k]
-        it = items[i]
-        cands = {0}
-        for j, o in offs.items():
-            if items[j].overlaps(it):
-                cands.add(o + items[j].size)
-        for o in sorted(cands):
-            if o + it.size >= best:
-                break
-            if any(
-                items[j].overlaps(it) and not (o + it.size <= oj or oj + items[j].size <= o)
-                for j, oj in offs.items()
-            ):
-                continue
-            offs[i] = o
-            rec(k + 1, max(peak, o + it.size))
-            del offs[i]
-            if best == floor:
-                return
+        # branch over WHICH item to place next: placing items in increasing-offset order is what
+        # makes "offset 0 or on top of a placed overlapping item" a complete candidate set
+        for i in sorted(todo, key=lambda k: -items[k].size):
+            it = items[i]
+            cands = {0}
+            for j, o in offs.items():
+                if items[j].overlaps(it):
+                    cands.add(o + items[j].size)
+            for o in sorted(cands):
+                if o + it.size >= best:
+                    break
+                if any(
+                    items[j].overlaps(it) and not (o + it.size <= oj or oj + items[j].size <= o)
+                    for j, oj in offs.items()
+                ):
+                    continue
+                offs[i] = o
+                todo.discard(i)
+                rec(max(peak, o + it.size))
+                todo.add(i)
+                del offs[i]
+                if best == floor:
+                    return
 
-    rec(0, 0)
+    rec(0)
     return best

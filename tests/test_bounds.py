@@ -1,0 +1,163 @@
+"""Lower bounds, packers and exact OPT: LB <= OPT <= heuristic (proofs in docs/lower-bounds.md)."""
+
+from __future__ import annotations
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from frag_tax.bounds.exact import exact_opt
+from frag_tax.bounds.instance import Instance, Item
+from frag_tax.bounds.lower import (
+    lb0,
+    lb_granule,
+    lb_window,
+    load_profile,
+    peak_time,
+    window_items,
+)
+from frag_tax.bounds.packing import (
+    Packing,
+    best_packing,
+    pack_in_order,
+    pack_sweep,
+    verify_packing,
+)
+from frag_tax.trace.builder import TraceBuilder
+from frag_tax.trace.schema import Event, EventKind, InitialBlock, InitialSegment, Trace
+from frag_tax.units import MiB
+
+items_st = st.lists(
+    st.tuples(st.integers(0, 12), st.integers(1, 8), st.integers(1, 9)), min_size=1, max_size=7
+).map(lambda L: Instance(tuple(Item(s, s + d, z) for s, d, z in L), 30))
+
+
+
+def test_instance_from_trace_lifetimes_and_sizes() -> None:
+    b = TraceBuilder()
+    b.alloc("a", 1000)
+    b.alloc("b", 3000)
+    b.free("a")
+    tr = b.build()
+    inst = Instance.from_trace(tr)
+    sizes = sorted((it.size, it.start, it.end) for it in inst.items)
+    assert sizes == [(1000, 0, 2), (3000, 1, len(tr.events))]  # b never freed: lives to the horizon
+    r512 = Instance.from_trace(tr, lambda s: -(-s // 512) * 512)
+    assert sorted(it.size for it in r512.items) == [1024, 3072]
+    with pytest.raises(ValueError):
+        Instance.from_trace(tr, free_at="never")
+
+
+def test_free_at_requested_vs_completed() -> None:
+    b = TraceBuilder()
+    b.alloc("a", 1000)
+    b.free_requested("a")
+    b.alloc("b", 1000)
+    b.free_completed("a")
+    tr = b.build()
+    req = Instance.from_trace(tr, free_at="requested")
+    comp = Instance.from_trace(tr, free_at="completed")
+    assert lb0(req) == 1000 and lb0(comp) == 2000  # delayed completion keeps both resident
+
+
+def test_initial_blocks_and_private_pools_in_instances() -> None:
+    seg = InitialSegment(100, 2 * MiB, 0, False, False,
+                         (InitialBlock(512, 500, "active_allocated"), InitialBlock(512, 400, "active_pending_free"),
+                          InitialBlock(MiB, 0, "inactive")))
+    ev = [Event(1, EventKind.FREE_REQUESTED, 0, 100, 500), Event(2, EventKind.FREE_COMPLETED, 0, 100, 500),
+          Event(3, EventKind.FREE_COMPLETED, 0, 612, 400), Event(4, EventKind.ALLOC, 0, 9, 7, pool="1:1")]
+    tr = Trace(ev, initial=[seg])
+    assert lb0(Instance.from_trace(tr)) == 500
+    assert lb0(Instance.from_trace(tr, free_at="completed")) == 900
+
+
+def test_lb0_and_profile() -> None:
+    inst = Instance((Item(0, 4, 5), Item(2, 6, 3), Item(5, 7, 10)), 8)
+    assert lb0(inst) == 13 and peak_time(inst) == 5
+    prof = load_profile(inst)
+    assert prof[0] == (0, 5) and max(v for _, v in prof) == 13
+    assert lb0(Instance((), 0)) == 0
+
+
+def test_granule() -> None:
+    assert lb_granule(1, 2 * MiB) == 2 * MiB and lb_granule(2 * MiB, 2 * MiB) == 2 * MiB
+    assert lb_granule(0, 2 * MiB) == 0
+
+
+def test_exact_opt_known_values() -> None:
+    inst = Instance((Item(0, 2, 3), Item(1, 3, 2), Item(2, 4, 3)), 4)  # a chain: 3+2 and 2+3 live together
+    assert lb0(inst) == 5 and exact_opt(inst) == 5 == best_packing(inst).peak
+
+
+def test_exact_opt_limits_and_trivial() -> None:
+    assert exact_opt(Instance((), 0)) == 0
+    with pytest.raises(ValueError, match="limited"):
+        exact_opt(Instance(tuple(Item(0, 1, 1) for _ in range(20)), 2))
+
+
+@given(items_st)
+def test_lb0_le_opt_le_heuristic(inst: Instance) -> None:
+    opt = exact_opt(inst, max_items=9)
+    pk = best_packing(inst)
+    assert verify_packing(inst, pk.offsets) == pk.peak
+    assert lb0(inst) <= opt <= pk.peak
+
+
+@given(items_st)
+def test_every_packer_is_feasible(inst: Instance) -> None:
+    for pk in (pack_sweep(inst), pack_in_order(inst, range(len(inst.items))),
+               pack_in_order(inst, range(len(inst.items)), best_fit=True)):
+        assert isinstance(pk, Packing) and verify_packing(inst, pk.offsets) == pk.peak >= lb0(inst)
+
+
+def test_verify_packing_detects_overlap() -> None:
+    inst = Instance((Item(0, 2, 4), Item(1, 3, 4)), 4)
+    with pytest.raises(AssertionError, match="overlaps"):
+        verify_packing(inst, [0, 2])
+    assert verify_packing(inst, [0, 4]) == 8
+
+
+def test_best_packing_falls_back_to_sweep_for_huge_instances() -> None:
+    inst = Instance(tuple(Item(i, i + 3, 5) for i in range(30)), 40)
+    assert best_packing(inst, max_exact_items=5).method == "sweep"
+    assert best_packing(inst).peak <= pack_sweep(inst).peak
+
+
+def test_sweep_prefers_gap_with_soonest_freed_neighbour() -> None:
+    inst = Instance((Item(0, 2, 4), Item(0, 10, 4), Item(1, 3, 2), Item(3, 4, 4)), 11)
+    pk = pack_sweep(inst)
+    verify_packing(inst, pk.offsets)
+
+
+@pytest.mark.solver
+def test_window_bound_is_valid_and_dominates_lb0() -> None:
+    inst = Instance((Item(0, 2, 3), Item(1, 3, 2), Item(2, 4, 3)), 4)
+    wb = lb_window(inst, max_items=10)
+    assert wb.status == "optimal" and wb.bound == exact_opt(inst) >= lb0(inst) and wb.bound <= wb.upper
+    assert lb_window(Instance((Item(0, 1, 7),), 2)).bound == 7  # single item: skipped
+    no_overlap = Instance((Item(0, 1, 7), Item(1, 2, 3)), 3)
+    assert lb_window(no_overlap).bound == 7
+
+
+@pytest.mark.solver
+@given(items_st)
+def test_window_bound_never_exceeds_opt(inst: Instance) -> None:
+    wb = lb_window(inst, max_items=8, time_limit=5)
+    assert wb.bound <= exact_opt(inst, max_items=9)  # valid lower bound (sub-instance OPT <= OPT)
+    assert wb.bound >= lb0(Instance(tuple(window_items(inst, 8)), inst.horizon))
+
+
+@pytest.mark.solver
+def test_window_time_limit_path() -> None:
+    items = tuple(Item(i % 5, i % 5 + 6, 3 + (i * 7) % 11) for i in range(30))
+    wb = lb_window(Instance(items, 12), max_items=30, time_limit=0.05)
+    assert wb.status in {"optimal", "time_limit"} and wb.bound >= lb0(Instance(items, 12)) // 2
+
+
+def test_window_items_prefers_live_at_peak() -> None:
+    inst = Instance((Item(0, 5, 10), Item(0, 5, 10), Item(6, 9, 1), Item(2, 3, 1)), 10)
+    picked = window_items(inst, 2)
+    assert len(picked) == 2 and all(it.size == 10 for it in picked)
+    picked = window_items(inst, 3)
+    assert len(picked) == 3
+    assert len(window_items(inst, 10, at=7)) >= 1

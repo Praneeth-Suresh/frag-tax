@@ -54,6 +54,7 @@ class OfflinePacker(AllocatorPolicy):
     """Replays a precomputed best-of-heuristics packing. Offline: sees the future."""
 
     online = False
+    empty_cache_releases_all = False
 
     def __init__(self, device: DeviceModel | None = None, *, granule: int = 2 * MiB, conf: str | None = None) -> None:
         super().__init__(device)

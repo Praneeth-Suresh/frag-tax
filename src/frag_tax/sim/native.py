@@ -108,7 +108,7 @@ class _Block:
         return self.prev is not None or self.next is not None
 
     def splice(self, before: _Block | None, after: _Block | None) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:176-189 splice
+        # src: c10/cuda/CUDACachingAllocator.cpp:283-293 splice
         if before:
             before.next = self
         self.prev = before
@@ -138,12 +138,12 @@ class _Pool:
         self.get_free_blocks_call_count = 0
 
     def insert(self, b: _Block) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:276-283 insert_into_blocks
+        # src: c10/cuda/CUDACachingAllocator.cpp:297-304 insert_into_blocks
         b.gc_base = self.get_free_blocks_call_count
         self.blocks.add(b)
 
     def erase(self, b: _Block) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:285-290 erase_from_blocks
+        # src: c10/cuda/CUDACachingAllocator.cpp:306-311 erase_from_blocks
         self.blocks.remove(b)
 
 
@@ -221,7 +221,7 @@ class NativeAllocator(AllocatorPolicy):
         self._blocks.discard(b)
 
     def _fresh_counter(self) -> int:
-        # src: c10/cuda/CUDACachingAllocator.cpp:3541-3544 registration_counter_global.fetch_add
+        # src: c10/cuda/CUDACachingAllocator.cpp:3544-3547 registration_counter_global.fetch_add
         c = self._reg_counter
         self._reg_counter += 1
         return c
@@ -431,10 +431,10 @@ class NativeAllocator(AllocatorPolicy):
         return True
 
     def _va_reserve_pages(self, page: int) -> int:
-        # src: c10/cuda/CUDACachingAllocator.cpp:423-433 growableReserveBytes (1 1/8 of totalGlobalMem)
+        # src: c10/cuda/CUDACachingAllocator.cpp:418-438 growableReserveBytes (1 1/8 of totalGlobalMem)
         total = self.device.total if self.device.total is not None else DEFAULT_TOTAL_MEMORY
         reserve = total + total // 8
-        # src: c10/cuda/CUDACachingAllocator.cpp:1080-1082 numSegments
+        # src: c10/cuda/CUDACachingAllocator.cpp:1088-1090 numSegments
         return (reserve + page - 1) // page
 
     def _find_expandable_block(self, stream: int, pool: _Pool, size: int) -> _Block | None:
@@ -547,7 +547,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def free_completed(self, h: Handle, t: int = 0) -> None:
         """The events of ``h`` completed; coalesce it with free neighbours."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:4470-4500 process_events (event_count-- then free_block)
+        # src: c10/cuda/CUDACachingAllocator.cpp:4538-4575 process_events (event_count-- then free_block)
         block = self._live.pop(h, None)
         if block is None:  # already completed by an internal synchronize (OOM retry / empty_cache)
             return
@@ -557,7 +557,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def free(self, h: Handle, t: int = 0) -> None:
         """Free without any delay: ``free_locked`` -> ``free_block`` (no recorded stream uses)."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:2610-2620 free_locked (else: free_block)
+        # src: c10/cuda/CUDACachingAllocator.cpp:2600-2614 free_block (else branch of free_locked)
         block = self._live.pop(h)
         self._begin_free(block)
         self._free_block(block)
@@ -673,7 +673,7 @@ class NativeAllocator(AllocatorPolicy):
         seg = block.seg
         pool = block.pool
         assert seg is not None and pool is not None
-        # src: c10/cuda/CUDACachingAllocator.cpp:662-673 ExpandableSegment::unmap (whole free pages only)
+        # src: c10/cuda/CUDACachingAllocator.cpp:662-673 unmap (whole free pages only)
         off = block.addr - seg.base
         begin = (off + seg.page - 1) // seg.page
         end = (off + block.size) // seg.page
@@ -879,6 +879,10 @@ class NativeAllocator(AllocatorPolicy):
     def live_handles(self) -> dict[int, Handle]:
         """Map simulated address -> handle for every live (allocated or pending) block."""
         return {b.addr: h for h, b in self._live.items()}
+
+    def pending_handles(self) -> list[Handle]:
+        """Handles whose free was requested but not yet completed."""
+        return [h for h, b in self._live.items() if b.pending]
 
     def address_of(self, h: Handle) -> int:
         """Simulated absolute address of a live allocation."""

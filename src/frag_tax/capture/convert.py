@@ -101,8 +101,8 @@ def snapshot_to_events(
 ) -> tuple[list[Event], dict[int, int]]:
     """Convert ``device_traces[device]`` to events.
 
-    Entries tagged ``ftax:empty_cache`` become one ``EMPTY_CACHE`` event followed by their
-    ``SEGMENT_*`` outputs (their synchronize-induced ``FREE_COMPLETED`` are dropped: the simulator
+    Entries tagged ``ftax:empty_cache`` become their ``SEGMENT_*`` outputs followed by one
+    ``EMPTY_CACHE`` event (inputs follow their outputs, as ``ALLOC`` follows ``SEGMENT_ALLOC``) (their synchronize-induced ``FREE_COMPLETED`` are dropped: the simulator
     reproduces them). Returns the events and a map ``checkpoint step -> first event index``.
     """
     try:
@@ -111,7 +111,14 @@ def snapshot_to_events(
         raise SnapshotFormatError(f"snapshot has no device_traces[{device}]") from e
     events: list[Event] = []
     cp_first: dict[int, int] = {}
-    in_empty = False
+    group: tuple[int, int] | None = None  # (time, stream) of an open empty_cache group
+
+    def close_group() -> None:
+        nonlocal group
+        if group is not None:  # the input event follows its outputs, like ALLOC follows SEGMENT_ALLOC
+            events.append(Event(group[0], EventKind.EMPTY_CACHE, group[1], 0, 0, device))
+            group = None
+
     for e in raw:
         action = e["action"]
         if action in IGNORED_ACTIONS:
@@ -124,16 +131,18 @@ def snapshot_to_events(
             step = int(tag[len(TAG_CHECKPOINT) :])
             cp_first.setdefault(step, len(events))
         tagged_empty = tag == TAG_EMPTY_CACHE
+        if not tagged_empty:
+            close_group()
         t = int(e["time_us"])
-        if tagged_empty and not in_empty:
-            events.append(Event(t, EventKind.EMPTY_CACHE, int(e["stream"]), 0, 0, device))
-        in_empty = tagged_empty
-        if tagged_empty and kind is EventKind.FREE_COMPLETED:
-            continue
+        if tagged_empty:
+            group = (t, int(e["stream"]))
+            if kind is EventKind.FREE_COMPLETED:
+                continue  # synchronize-induced; the simulator reproduces it
         addr = int(e["device_free"] if action == "oom" and "device_free" in e else e.get("addr", 0))
         events.append(
             Event(t, kind, int(e["stream"]), addr, int(e["size"]), device, pool_str(e.get("pool_id")))
         )
+    close_group()
     return events, cp_first
 
 

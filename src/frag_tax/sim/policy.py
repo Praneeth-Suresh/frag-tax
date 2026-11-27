@@ -54,6 +54,9 @@ class AllocatorPolicy(ABC):
 
     name: ClassVar[str]
     online: ClassVar[bool]
+    empty_cache_releases_all: ClassVar[bool] = True
+    """Whether freeing everything and calling ``empty_cache`` returns ``reserved_bytes`` to 0.
+    Static-arena policies (``learned``, ``offline_packer``) set this to ``False``."""
 
     def __init__(self, device: DeviceModel | None = None) -> None:
         self.device = device or DeviceModel()
@@ -62,7 +65,7 @@ class AllocatorPolicy(ABC):
 
     # -- required interface -------------------------------------------------------------
     @abstractmethod
-    def malloc(self, size: int, stream: int, t: int) -> Handle:
+    def malloc(self, size: int, stream: int, t: int = 0) -> Handle:
         """Allocate ``size`` requested bytes on ``stream`` at time ``t``.
 
         Raises:
@@ -70,20 +73,20 @@ class AllocatorPolicy(ABC):
         """
 
     @abstractmethod
-    def free_requested(self, h: Handle, t: int) -> None:
+    def free_requested(self, h: Handle, t: int = 0) -> None:
         """The caller released ``h``. The memory may stay unusable until :meth:`free_completed`."""
 
     @abstractmethod
-    def free_completed(self, h: Handle, t: int) -> None:
+    def free_completed(self, h: Handle, t: int = 0) -> None:
         """The memory of ``h`` became reusable (stream events finished)."""
 
-    def free(self, h: Handle, t: int) -> None:
+    def free(self, h: Handle, t: int = 0) -> None:
         """Release ``h`` and make it reusable immediately (no cross-stream delay)."""
         self.free_requested(h, t)
         self.free_completed(h, t)
 
     @abstractmethod
-    def empty_cache(self, t: int) -> None:
+    def empty_cache(self, t: int = 0) -> None:
         """Return cached, fully free memory to the device (``torch.cuda.empty_cache``)."""
 
     @abstractmethod

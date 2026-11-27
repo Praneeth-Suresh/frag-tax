@@ -117,6 +117,7 @@ class LearnedPlanAllocator(AllocatorPolicy):
     """Watch, detect the step pattern, plan one step offline, serve later steps from the plan."""
 
     online = True
+    empty_cache_releases_all = False
 
     def __init__(
         self,

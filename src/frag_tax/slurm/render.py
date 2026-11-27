@@ -66,6 +66,7 @@ def render_sbatch(cfg: AnyConfig, config_path: str, run_id: str = "manual") -> s
     for m in s.modules:
         out.append(f"module load {shlex.quote(m)}")
     if s.venv:
+        out.append("# shellcheck source=/dev/null")
         out.append(f"source {shlex.quote(s.venv)}/bin/activate")
     out.extend(s.setup_commands)
     out += [
@@ -87,7 +88,7 @@ def render_sbatch(cfg: AnyConfig, config_path: str, run_id: str = "manual") -> s
         out += [
             'HEAD_NODE=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)',
             f"export RDZV_ENDPOINT=${{HEAD_NODE}}:{s.rdzv_port}",
-            "srun torchrun --nnodes=$SLURM_NNODES "
+            'srun torchrun --nnodes="$SLURM_NNODES" '
             f"--nproc_per_node={s.gpus_per_node} --rdzv_backend=c10d "
             f'--rdzv_id="$SLURM_JOB_ID" --rdzv_endpoint="$RDZV_ENDPOINT" -m {module} --config {cfg_q}',
         ]

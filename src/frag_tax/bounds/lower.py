@@ -77,14 +77,21 @@ def window_items(inst: Instance, max_items: int, at: int | None = None) -> list[
     live_idx.sort(key=lambda i: -items[i].size)
     if len(live_idx) >= max_items:
         return [items[i] for i in live_idx[:max_items]]
-    chosen = set(live_idx)
-    live = [items[i] for i in live_idx]
-    ctx = [
-        i for i, it in enumerate(items) if i not in chosen and any(it.overlaps(lv) for lv in live)
-    ]
-    # context items ordered by how much they constrain: large and long-lived first
-    ctx.sort(key=lambda i: -(items[i].size * (items[i].end - items[i].start)))
-    return live + [items[i] for i in ctx[: max_items - len(live)]]
+    chosen = list(live_idx)
+    members = set(chosen)
+    while len(chosen) < max_items:
+        # grow the window breadth-first along the "lifetimes overlap" graph, most constraining first
+        cand = [
+            i for i, it in enumerate(items)
+            if i not in members and any(it.overlaps(items[j]) for j in chosen)
+        ]
+        if not cand:
+            break
+        cand.sort(key=lambda i: -(items[i].size * (items[i].end - items[i].start)))
+        for i in cand[: max_items - len(chosen)]:
+            chosen.append(i)
+            members.add(i)
+    return [items[i] for i in chosen]
 
 
 def lb_window(

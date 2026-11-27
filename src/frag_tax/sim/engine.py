@@ -129,7 +129,11 @@ class ReplayResult:
 
 
 def _sync_inferred_mask(events: list[Event]) -> list[bool]:
-    """Mark ``FREE_COMPLETED`` runs that directly precede release/OOM entries as sync-caused."""
+    """Mark ``FREE_COMPLETED`` runs that directly precede release/OOM entries as sync-caused.
+
+    A completion that directly follows its own ``FREE_REQUESTED`` is the program's immediate free
+    (an input), never a synchronize.
+    """
     n = len(events)
     mask = [False] * n
     i = 0
@@ -140,7 +144,13 @@ def _sync_inferred_mask(events: list[Event]) -> list[bool]:
                 j += 1
             if j < n and (events[j].kind in _RELEASE_KINDS or events[j].kind is EventKind.OOM):
                 for k in range(i, j):
-                    mask[k] = True
+                    prev = events[k - 1] if k > 0 else None
+                    immediate = (  # the program's own free: FREE_REQUESTED + FREE_COMPLETED back to back
+                        prev is not None
+                        and prev.kind is EventKind.FREE_REQUESTED
+                        and prev.addr == events[k].addr
+                    )
+                    mask[k] = not immediate
             i = j
         else:
             i += 1

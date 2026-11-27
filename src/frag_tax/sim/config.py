@@ -131,7 +131,7 @@ def tokenize(env: str) -> list[str]:
 
     Whitespace is dropped. Mirrors ``ConfigTokenizer``.
     """
-    # src: c10/core/AllocatorConfig.h:36-52 ConfigTokenizer
+    # src: c10/core/AllocatorConfig.h:33-55 ConfigTokenizer
     tokens: list[str] = []
     buf = ""
     for ch in env:
@@ -160,27 +160,27 @@ class _Cursor:
         return self.t[i]
 
     def expect(self, i: int, token: str) -> None:
-        # src: c10/core/AllocatorConfig.h:70-73 checkToken (returns bool; C++ ignores it)
+        # src: c10/core/AllocatorConfig.h:63-66 checkToken (returns bool; C++ ignores it)
         got = self.at(i)
         if self.strict and got != token:
             raise AllocConfError(f"expected {token!r} at token {i}, got {got!r}")
 
     def size_t(self, i: int) -> int:
-        # src: c10/core/AllocatorConfig.h:75-78 toSizeT (std::stoull)
+        # src: c10/core/AllocatorConfig.h:68-71 toSizeT (std::stoull)
         m = re.match(r"\s*\+?(\d+)", self.at(i))
         if not m:
             raise AllocConfError(f"expected an integer at token {i}, got {self.at(i)!r}")
         return int(m.group(1))
 
     def double(self, i: int) -> float:
-        # src: c10/core/AllocatorConfig.h:80-83 toDouble (std::stod)
+        # src: c10/core/AllocatorConfig.h:73-76 toDouble (std::stod)
         try:
             return float(self.at(i))
         except ValueError as e:
             raise AllocConfError(f"expected a number at token {i}, got {self.at(i)!r}") from e
 
     def boolean(self, i: int) -> bool:
-        # src: c10/core/AllocatorConfig.h:85-98 toBool (only the exact strings True / False)
+        # src: c10/core/AllocatorConfig.h:78-91 toBool (only the exact strings True / False)
         tok = self.at(i)
         if tok == "True":
             return True
@@ -189,7 +189,7 @@ class _Cursor:
         raise AllocConfError(f"Expected 'True' or 'False' at index {i} but got '{tok}'")
 
     def skip_key(self, i: int) -> int:
-        # src: c10/core/AllocatorConfig.h:100-122 skipKey
+        # src: c10/core/AllocatorConfig.h:98-120 skipKey
         self.expect(i + 1, ":")
         i += 2
         self.at(i)
@@ -262,7 +262,7 @@ def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
         AllocConfError: invalid value, unknown key, or malformed syntax.
         UnsupportedConfError: ``backend:cudaMallocAsync`` (a different allocator).
     """
-    # src: c10/core/AllocatorConfig.cpp:253-326 parseArgs; c10/cuda/CUDAAllocatorConfig.cpp:88-157
+    # src: c10/core/AllocatorConfig.cpp:267-340 parseArgs
     raw = env or ""
     toks = tokenize(raw)
     cur = _Cursor(toks, strict)
