@@ -1,0 +1,116 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "best_fit_holes",
+ "doc": "smallest sufficient hole wins; 1 MiB remainder is not split",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "x1",
+    "size": 3145728,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 3145728,
+   "active": 3145728
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "x2",
+    "size": 4194304,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 7340032,
+   "active": 7340032
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "x3",
+    "size": 3145728,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 10485760,
+   "active": 10485760
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "x4",
+    "size": 6291456,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "x5",
+    "size": 4194304,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 20971520,
+   "active": 20971520
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "x2"
+   },
+   "reserved": 20971520,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "x4"
+   },
+   "reserved": 20971520,
+   "allocated": 10485760,
+   "active": 10485760
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "y",
+    "size": 5242880,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "z",
+    "size": 4194304,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 20971520,
+   "active": 20971520
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "w",
+    "size": 2097152,
+    "stream": 0
+   },
+   "reserved": 41943040,
+   "allocated": 23068672,
+   "active": 23068672
+  }
+ ],
+ "peak_reserved": 41943040
+}

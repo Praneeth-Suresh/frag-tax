@@ -1,0 +1,270 @@
+"""``ftax`` command line interface."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import sys
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+import yaml
+
+from frag_tax.units import GiB, KiB, MiB, fmt_bytes
+
+app = typer.Typer(help="Measure GPU memory lost to allocator fragmentation.", no_args_is_help=True,
+                  add_completion=False)
+log = logging.getLogger("ftax")
+
+_UNITS = {"": 1, "B": 1, "KIB": KiB, "MIB": MiB, "GIB": GiB, "K": KiB, "M": MiB, "G": GiB}
+
+
+def parse_bytes(text: str) -> int:
+    """Parse ``80GiB``, ``512MiB``, ``1.5G`` or a plain integer into bytes."""
+    m = re.fullmatch(r"\s*([0-9]*\.?[0-9]+)\s*([A-Za-z]*)\s*", text)
+    if not m or m.group(2).upper() not in _UNITS:
+        raise typer.BadParameter(f"cannot parse size {text!r}")
+    return int(float(m.group(1)) * _UNITS[m.group(2).upper()])
+
+
+@app.callback()
+def _main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING,
+                        format="%(asctime)s %(name)s %(levelname)s %(message)s")
+
+
+def _device(capacity: str | None) -> Any:
+    from frag_tax.sim.config import DeviceModel
+
+    return DeviceModel(capacity_bytes=parse_bytes(capacity)) if capacity else None
+
+
+@app.command()
+def validate(
+    trace: Annotated[Path, typer.Argument(help="trace directory")],
+    alloc_conf: Annotated[str | None, typer.Option(help="override PYTORCH_CUDA_ALLOC_CONF")] = None,
+    capacity: Annotated[str | None, typer.Option(help="device capacity, e.g. 80GiB")] = None,
+) -> None:
+    """Replay a recorded trace and report the first event where simulation and reality differ."""
+    from frag_tax.sim.engine import ReplayOptions, replay
+    from frag_tax.sim.native import NativeAllocator
+    from frag_tax.trace.io import read_trace
+
+    tr = read_trace(trace)
+    conf = alloc_conf if alloc_conf is not None else tr.meta.get("alloc_conf", "")
+    dev = _device(capacity)
+    if dev is None and tr.meta.get("gpu_total_memory"):
+        from frag_tax.sim.config import DeviceModel
+
+        dev = DeviceModel(capacity_bytes=int(tr.meta["gpu_total_memory"]))
+    res = replay(tr, NativeAllocator(conf, dev), ReplayOptions(validate=True, private_pools="skip"))
+    if res.mismatch:
+        typer.echo(res.mismatch.render())
+        raise typer.Exit(1)
+    typer.echo(f"OK: {res.n_events} events replayed; outputs and {res.checkpoints_checked} "
+               f"checkpoints match. Peak reserved {fmt_bytes(res.peak_reserved)}.")
+
+
+@app.command()
+def replay(
+    trace: Annotated[Path, typer.Argument()],
+    policy: Annotated[list[str] | None, typer.Option("--policy", "-p", help="repeatable; name[@conf]")] = None,
+    capacity: Annotated[str | None, typer.Option()] = None,
+    out: Annotated[Path | None, typer.Option(help="write a CSV of results")] = None,
+) -> None:
+    """Replay a trace through one or more allocator policies."""
+    from frag_tax.analysis.pipeline import DEFAULT_POLICIES, analyze_trace
+    from frag_tax.trace.io import read_trace
+
+    tr = read_trace(trace)
+    an = analyze_trace(tr, trace.name, list(policy or DEFAULT_POLICIES), device=_device(capacity),
+                       use_solver=False)
+    typer.echo(f"{'policy':48} {'online':6} {'peak reserved':>14} {'overhead':>9} OOMs")
+    for r in an.rows:
+        typer.echo(f"{r['policy']:48} {str(r['online']):6} {fmt_bytes(r['peak_reserved']):>14} "
+                   f"{r['overhead_pct']:8.1f}% {r['n_oom']}")
+    if out:
+        import csv
+
+        with out.open("w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(an.rows[0]))
+            w.writeheader()
+            w.writerows(an.rows)
+
+
+@app.command()
+def bounds(
+    trace: Annotated[Path, typer.Argument()],
+    no_solver: Annotated[bool, typer.Option(help="skip the MIP window bound")] = False,
+) -> None:
+    """Print the lower bounds and the best feasible packing for a trace."""
+    from frag_tax.analysis.pipeline import compute_bounds
+    from frag_tax.trace.io import read_trace
+
+    b = compute_bounds(read_trace(trace), use_solver=not no_solver)
+    for k, v in b.as_dict().items():
+        typer.echo(f"{k:20} {fmt_bytes(v) if isinstance(v, int) and v > 4096 else v}")
+
+
+@app.command()
+def compare(
+    traces: Annotated[list[Path], typer.Argument()],
+    capacity: Annotated[str | None, typer.Option()] = None,
+) -> None:
+    """Compare PyTorch's reserved memory with the bounds for several traces."""
+    from frag_tax.analysis.pipeline import analyze_trace
+    from frag_tax.trace.io import read_trace
+
+    typer.echo(f"{'trace':36} {'LB':>12} {'best packing':>14} {'PyTorch':>12} {'overhead':>9}")
+    for t in traces:
+        an = analyze_trace(read_trace(t), t.name, ["pytorch_native"], device=_device(capacity), use_solver=False)
+        r = an.rows[0]
+        typer.echo(f"{t.name:36} {fmt_bytes(an.bounds.headline):>12} {fmt_bytes(an.bounds.best_found):>14} "
+                   f"{fmt_bytes(r['peak_reserved']):>12} {r['overhead_pct']:8.1f}%")
+
+
+@app.command()
+def report(
+    traces: Annotated[list[Path], typer.Argument(help="trace dirs, or directories containing them")],
+    out: Annotated[Path, typer.Option(help="output directory")] = Path("report"),
+    capacity: Annotated[str | None, typer.Option()] = None,
+    policy: Annotated[list[str] | None, typer.Option("--policy", "-p")] = None,
+    no_solver: Annotated[bool, typer.Option()] = False,
+    no_plots: Annotated[bool, typer.Option()] = False,
+    sweep: Annotated[Path | None, typer.Option(help="sweep manifest: report on its traces")] = None,
+) -> None:
+    """Traces -> replay all policies -> tables, plots and ``report.md`` (one command)."""
+    from frag_tax.analysis.pipeline import DEFAULT_POLICIES, run_pipeline
+    from frag_tax.slurm.sweep import load_manifest, manifest_trace_dirs
+
+    dirs = list(traces)
+    if sweep:
+        dirs += manifest_trace_dirs(load_manifest(sweep))
+    if not dirs:
+        raise typer.BadParameter("give at least one trace or --sweep")
+    run_pipeline(dirs, out, tuple(policy or DEFAULT_POLICIES), device=_device(capacity),
+                 use_solver=not no_solver, make_plots=not no_plots)
+    typer.echo(f"wrote {out}/report.md, results.csv, results.parquet")
+
+
+@app.command()
+def convert(
+    snapshot: Annotated[Path, typer.Argument(help="pickle from torch.cuda.memory._dump_snapshot")],
+    out: Annotated[Path, typer.Option(help="output trace directory")],
+    initial: Annotated[Path | None, typer.Option(help="snapshot taken when recording started")] = None,
+    assume_empty_initial: Annotated[bool, typer.Option(help="recording began before any allocation")] = False,
+    device: Annotated[int, typer.Option()] = 0,
+    max_entries: Annotated[int, typer.Option(help="ring size used while recording")] = 20_000_000,
+) -> None:
+    """Convert a PyTorch snapshot pickle to a trace (restricted unpickler, see docs)."""
+    from frag_tax.capture.convert import snapshots_to_trace
+    from frag_tax.trace.io import write_trace
+    from frag_tax.trace.safe_pickle import load_snapshot_pickle
+
+    final = load_snapshot_pickle(snapshot)
+    if initial:
+        init = load_snapshot_pickle(initial)
+    elif assume_empty_initial:
+        init = {"segments": []}
+    else:
+        raise typer.BadParameter("pass --initial (state when recording started) or --assume-empty-initial")
+    tr = snapshots_to_trace(init, final, device=device, max_entries=max_entries,
+                            meta={"source": str(snapshot), "alloc_conf": final.get("allocator_settings", {})
+                                  .get("PYTORCH_CUDA_ALLOC_CONF", "")})
+    write_trace(tr, out)
+    typer.echo(f"wrote {out} ({len(tr.events)} events, {len(tr.initial)} initial segments)")
+
+
+@app.command()
+def synth(
+    kind: Annotated[str, typer.Argument(help="training | inference | lora | fsdp")],
+    out: Annotated[Path, typer.Option()],
+    seed: Annotated[int, typer.Option()] = 0,
+    recorded: Annotated[bool, typer.Option(help="add allocator events via the native simulator")] = True,
+    alloc_conf: Annotated[str, typer.Option()] = "",
+) -> None:
+    """Write a seeded synthetic trace shaped like one of the workloads."""
+    from frag_tax.sim.record import record_with_native
+    from frag_tax.trace import synthetic
+    from frag_tax.trace.io import write_trace
+
+    if kind not in synthetic.KINDS:
+        raise typer.BadParameter(f"kind must be one of {synthetic.KINDS}")
+    tr = synthetic.make(kind, seed)  # type: ignore[arg-type]
+    if recorded:
+        tr = record_with_native(tr, alloc_conf, checkpoint_every=500)
+        tr.meta.update({"workload": f"synthetic_{kind}", "synthetic": True, "seed": seed})
+    write_trace(tr, out)
+    typer.echo(f"wrote {out} ({len(tr.events)} events)")
+
+
+@app.command()
+def submit(
+    workload: Annotated[str, typer.Argument(help="hf_train | fsdp | inference | lora_swap")],
+    config: Annotated[Path, typer.Option(help="workload YAML")],
+    sweep: Annotated[Path | None, typer.Option(help="sweep YAML (grid over dotted keys)")] = None,
+    out: Annotated[Path, typer.Option(help="where to write configs/scripts/manifest")] = Path("results"),
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="print the script(s); submit nothing")] = False,
+    set_: Annotated[list[str] | None, typer.Option("--set", help="dotted override KEY=JSON")] = None,
+) -> None:
+    """Render the sbatch script(s) and submit them (``--dry-run`` only prints)."""
+    from frag_tax.config.workloads import WORKLOADS, load_config
+    from frag_tax.slurm.render import render_sbatch
+    from frag_tax.slurm.sweep import SweepSpec, run_sbatch, submit_sweep, write_entry
+
+    if workload not in WORKLOADS:
+        raise typer.BadParameter(f"workload must be one of {WORKLOADS}")
+    if sweep:
+        spec = SweepSpec.model_validate({**yaml.safe_load(sweep.read_text()), "base": str(config),
+                                         "workload": workload})
+        manifest = submit_sweep(spec, out, dry_run=dry_run)
+        for e in manifest["entries"]:
+            typer.echo(f"# ---- {e['run_id']} ({e['overrides']})")
+            typer.echo(e["script"] if dry_run else f"submitted job {e['job_id']}")
+        if not dry_run:
+            typer.echo(f"manifest: {out}/manifest-{spec.name}.json")
+        return
+    overrides: dict[str, Any] = {}
+    for item in set_ or []:
+        k, _, v = item.partition("=")
+        try:
+            overrides[k] = json.loads(v)
+        except json.JSONDecodeError:
+            overrides[k] = v
+    cfg = load_config(config, overrides, workload)
+    run_dir = Path(cfg.run.out_dir)
+    cfg_path = str(run_dir / "config.yaml")
+    script = render_sbatch(cfg, cfg_path, run_dir.name)
+    if dry_run:
+        typer.echo(script, nl=False)
+        return
+    entry = {"out_dir": str(run_dir), "config_path": cfg_path, "script_path": str(run_dir / "job.sbatch"),
+             "config": json.loads(cfg.model_dump_json()), "run_id": run_dir.name}
+    write_entry(entry, cfg)
+    typer.echo(f"submitted job {run_sbatch(entry['script_path'])}")
+
+
+@app.command()
+def capture(
+    workload: Annotated[str, typer.Argument()],
+    config: Annotated[Path, typer.Option()],
+    smoke: Annotated[bool, typer.Option(help="tiny CPU model, tracing mocked")] = False,
+) -> None:
+    """Run a workload locally with allocator tracing (needs the ``[gpu]`` extra; GPU unless --smoke)."""
+    from frag_tax.workloads.run import main as run_main
+
+    argv = ["--config", str(config), "--workload", workload]
+    if smoke:
+        argv.append("--smoke")
+    raise typer.Exit(run_main(argv))
+
+
+def run() -> None:  # pragma: no cover
+    """Console-script entry."""
+    app()
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(app())

@@ -1,0 +1,86 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "large_segment_sizes",
+ "doc": "1 MiB+1 uses a 20 MiB segment, 10 MiB rounds to 2 MiB, 11 MiB -> 12 MiB",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 1048577,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 1049088,
+   "active": 1049088
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 10485760,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 11534848,
+   "active": 11534848
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "c",
+    "size": 11534336,
+    "stream": 0
+   },
+   "reserved": 33554432,
+   "allocated": 24117760,
+   "active": 24117760
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "c"
+   },
+   "reserved": 33554432,
+   "allocated": 11534848,
+   "active": 11534848
+  },
+  {
+   "op": {
+    "op": "empty_cache"
+   },
+   "reserved": 20971520,
+   "allocated": 11534848,
+   "active": 11534848
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 20971520,
+   "allocated": 10485760,
+   "active": 10485760
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "b"
+   },
+   "reserved": 20971520,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "empty_cache"
+   },
+   "reserved": 0,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 33554432
+}

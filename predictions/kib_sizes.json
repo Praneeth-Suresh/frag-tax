@@ -1,0 +1,70 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "kib_sizes",
+ "doc": "sizes just around 1 MiB boundaries",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 1048576,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 1048576,
+   "active": 1048576
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 1048577,
+    "stream": 0
+   },
+   "reserved": 23068672,
+   "allocated": 2097664,
+   "active": 2097664
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "c",
+    "size": 1047552,
+    "stream": 0
+   },
+   "reserved": 23068672,
+   "allocated": 3145216,
+   "active": 3145216
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 23068672,
+   "allocated": 2096640,
+   "active": 2096640
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "b"
+   },
+   "reserved": 23068672,
+   "allocated": 1047552,
+   "active": 1047552
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "c"
+   },
+   "reserved": 23068672,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 23068672
+}

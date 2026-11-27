@@ -1,0 +1,258 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "small_many",
+ "doc": "512 B..1 MiB sweep inside the small pool",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s0",
+    "size": 512,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 512,
+   "active": 512
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s1",
+    "size": 1024,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 1536,
+   "active": 1536
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s2",
+    "size": 2048,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 3584,
+   "active": 3584
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s3",
+    "size": 4096,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 7680,
+   "active": 7680
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s4",
+    "size": 8192,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 15872,
+   "active": 15872
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s5",
+    "size": 16384,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 32256,
+   "active": 32256
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s6",
+    "size": 32768,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 65024,
+   "active": 65024
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s7",
+    "size": 65536,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 130560,
+   "active": 130560
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s8",
+    "size": 131072,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 261632,
+   "active": 261632
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s9",
+    "size": 262144,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 523776,
+   "active": 523776
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s10",
+    "size": 524288,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 1048064,
+   "active": 1048064
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s11",
+    "size": 1048576,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 2096640,
+   "active": 2096640
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s0"
+   },
+   "reserved": 2097152,
+   "allocated": 2096128,
+   "active": 2096128
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s1"
+   },
+   "reserved": 2097152,
+   "allocated": 2095104,
+   "active": 2095104
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s2"
+   },
+   "reserved": 2097152,
+   "allocated": 2093056,
+   "active": 2093056
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s3"
+   },
+   "reserved": 2097152,
+   "allocated": 2088960,
+   "active": 2088960
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s4"
+   },
+   "reserved": 2097152,
+   "allocated": 2080768,
+   "active": 2080768
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s5"
+   },
+   "reserved": 2097152,
+   "allocated": 2064384,
+   "active": 2064384
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s6"
+   },
+   "reserved": 2097152,
+   "allocated": 2031616,
+   "active": 2031616
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s7"
+   },
+   "reserved": 2097152,
+   "allocated": 1966080,
+   "active": 1966080
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s8"
+   },
+   "reserved": 2097152,
+   "allocated": 1835008,
+   "active": 1835008
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s9"
+   },
+   "reserved": 2097152,
+   "allocated": 1572864,
+   "active": 1572864
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s10"
+   },
+   "reserved": 2097152,
+   "allocated": 1048576,
+   "active": 1048576
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s11"
+   },
+   "reserved": 2097152,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "empty_cache"
+   },
+   "reserved": 0,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 2097152
+}

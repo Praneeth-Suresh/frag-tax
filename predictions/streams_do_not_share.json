@@ -1,0 +1,52 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "streams_do_not_share",
+ "doc": "a freed block is reusable only on its own stream",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 2097152,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 2097152,
+   "active": 2097152
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 20971520,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 2097152,
+    "stream": 1
+   },
+   "reserved": 41943040,
+   "allocated": 2097152,
+   "active": 2097152
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "c",
+    "size": 2097152,
+    "stream": 0
+   },
+   "reserved": 41943040,
+   "allocated": 4194304,
+   "active": 4194304
+  }
+ ],
+ "peak_reserved": 41943040
+}

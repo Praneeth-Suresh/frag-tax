@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+import re
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from frag_tax.capture.recorder import CaptureConfig
 
@@ -52,6 +54,36 @@ class SlurmSettings(Strict):
     setup_commands: list[str] = Field(default_factory=list)
     extra_sbatch: list[str] = Field(default_factory=list, description="raw '#SBATCH ...' options")
     rdzv_port: int = 29500
+
+    @field_validator("job_name", "account", "partition", "qos", "gpu_type", "constraint")
+    @classmethod
+    def _word(cls, v: str | None) -> str | None:
+        if v is not None and not re.fullmatch(r"[A-Za-z0-9._,|&()-]+", v):
+            raise ValueError(f"{v!r}: only letters, digits and . _ , | & ( ) - are allowed")
+        return v
+
+    @field_validator("time")
+    @classmethod
+    def _time(cls, v: str) -> str:
+        if not re.fullmatch(r"(\d+-)?\d{1,3}(:\d{2}){0,2}", v):
+            raise ValueError("time must look like MM, HH:MM:SS or D-HH:MM:SS")
+        return v
+
+    @field_validator("modules")
+    @classmethod
+    def _modules(cls, v: list[str]) -> list[str]:
+        for m in v:
+            if not re.fullmatch(r"[A-Za-z0-9._/+-]+", m):
+                raise ValueError(f"bad module name {m!r}")
+        return v
+
+    @field_validator("extra_sbatch")
+    @classmethod
+    def _sbatch(cls, v: list[str]) -> list[str]:
+        for line in v:
+            if not re.fullmatch(r"#SBATCH --?[A-Za-z0-9-]+([= ][A-Za-z0-9._:,/@+-]+)?", line):
+                raise ValueError(f"extra_sbatch entries must be '#SBATCH --opt[=value]': {line!r}")
+        return v
 
 
 class WorkloadBase(Strict):

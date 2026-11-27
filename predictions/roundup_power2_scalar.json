@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "roundup_power2_scalar",
+ "doc": "roundup_power2_divisions:4 rounds 3 MiB+1 to 3.5 MiB",
+ "conf": "roundup_power2_divisions:4",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 3145729,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 3670016,
+   "active": 3670016
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 3000,
+    "stream": 0
+   },
+   "reserved": 23068672,
+   "allocated": 3673088,
+   "active": 3673088
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 23068672,
+   "allocated": 3072,
+   "active": 3072
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "b"
+   },
+   "reserved": 23068672,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 23068672
+}

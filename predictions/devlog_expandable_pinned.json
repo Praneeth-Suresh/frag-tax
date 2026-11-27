@@ -1,0 +1,130 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "devlog_expandable_pinned",
+ "doc": "devlog: live blocks pin splits even with expandable segments",
+ "conf": "expandable_segments:True",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "t0",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "t1",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 41943040,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "t2",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 62914560,
+   "allocated": 50331648,
+   "active": 50331648
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "t3",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 83886080,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "t0"
+   },
+   "reserved": 83886080,
+   "allocated": 50331648,
+   "active": 50331648
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "t2"
+   },
+   "reserved": 83886080,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "big",
+    "size": 33554432,
+    "stream": 0
+   },
+   "reserved": 104857600,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "big"
+   },
+   "reserved": 104857600,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "t1"
+   },
+   "reserved": 104857600,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "t3"
+   },
+   "reserved": 104857600,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "big2",
+    "size": 33554432,
+    "stream": 0
+   },
+   "reserved": 104857600,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "big2"
+   },
+   "reserved": 104857600,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 104857600
+}

@@ -1,0 +1,30 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "roundup_power2_list",
+ "doc": "list form: 8 divisions above 1 MiB",
+ "conf": "roundup_power2_divisions:[1:2,>:8]",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 3145729,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 3407872,
+   "active": 3407872
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 20971520,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 20971520
+}

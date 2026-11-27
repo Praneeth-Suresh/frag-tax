@@ -1,0 +1,108 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "delayed_free_record_stream",
+ "doc": "record_stream keeps a block pending until the next malloc after a sync",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 3145728,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 3145728,
+   "active": 3145728
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 3145728,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 6291456,
+   "active": 6291456
+  },
+  {
+   "op": {
+    "op": "record_stream",
+    "id": "a",
+    "stream": 1
+   },
+   "reserved": 20971520,
+   "allocated": 6291456,
+   "active": 6291456
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 20971520,
+   "allocated": 3145728,
+   "active": 6291456
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "b"
+   },
+   "reserved": 20971520,
+   "allocated": 0,
+   "active": 3145728
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "c",
+    "size": 2097152,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 2097152,
+   "active": 5242880
+  },
+  {
+   "op": {
+    "op": "sync"
+   },
+   "reserved": 20971520,
+   "allocated": 2097152,
+   "active": 5242880
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "d",
+    "size": 2097152,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 5242880,
+   "active": 5242880
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "c"
+   },
+   "reserved": 20971520,
+   "allocated": 3145728,
+   "active": 3145728
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "d"
+   },
+   "reserved": 20971520,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 20971520
+}

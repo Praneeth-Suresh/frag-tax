@@ -1,0 +1,92 @@
+[
+ {
+  "name": "small_rounding",
+  "conf": "",
+  "peak_reserved_mib": 4.0
+ },
+ {
+  "name": "large_segment_sizes",
+  "conf": "",
+  "peak_reserved_mib": 32.0
+ },
+ {
+  "name": "best_fit_holes",
+  "conf": "",
+  "peak_reserved_mib": 40.0
+ },
+ {
+  "name": "coalescing",
+  "conf": "",
+  "peak_reserved_mib": 20.0
+ },
+ {
+  "name": "streams_do_not_share",
+  "conf": "",
+  "peak_reserved_mib": 40.0
+ },
+ {
+  "name": "devlog_small_then_large",
+  "conf": "expandable_segments:False",
+  "peak_reserved_mib": 256.0
+ },
+ {
+  "name": "devlog_large_then_small",
+  "conf": "expandable_segments:False",
+  "peak_reserved_mib": 128.0
+ },
+ {
+  "name": "devlog_expandable_16mib",
+  "conf": "expandable_segments:True",
+  "peak_reserved_mib": 140.0
+ },
+ {
+  "name": "devlog_expandable_pinned",
+  "conf": "expandable_segments:True",
+  "peak_reserved_mib": 100.0
+ },
+ {
+  "name": "one_mib_loophole",
+  "conf": "expandable_segments:True",
+  "peak_reserved_mib": 22.0
+ },
+ {
+  "name": "expandable_empty_cache",
+  "conf": "expandable_segments:True",
+  "peak_reserved_mib": 140.0
+ },
+ {
+  "name": "max_split_oversize",
+  "conf": "max_split_size_mb:40",
+  "peak_reserved_mib": 60.0
+ },
+ {
+  "name": "roundup_power2_scalar",
+  "conf": "roundup_power2_divisions:4",
+  "peak_reserved_mib": 22.0
+ },
+ {
+  "name": "roundup_power2_list",
+  "conf": "roundup_power2_divisions:[1:2,>:8]",
+  "peak_reserved_mib": 20.0
+ },
+ {
+  "name": "large_segment_size_mb",
+  "conf": "large_segment_size_mb:32",
+  "peak_reserved_mib": 32.0
+ },
+ {
+  "name": "delayed_free_record_stream",
+  "conf": "",
+  "peak_reserved_mib": 20.0
+ },
+ {
+  "name": "small_many",
+  "conf": "",
+  "peak_reserved_mib": 2.0
+ },
+ {
+  "name": "kib_sizes",
+  "conf": "",
+  "peak_reserved_mib": 22.0
+ }
+]

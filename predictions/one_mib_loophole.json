@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "one_mib_loophole",
+ "doc": "2 MiB then 0.5 MiB lands in another pool: 22 MiB with expandable segments",
+ "conf": "expandable_segments:True",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 2097152,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 2097152,
+   "active": 2097152
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 20971520,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 524288,
+    "stream": 0
+   },
+   "reserved": 23068672,
+   "allocated": 524288,
+   "active": 524288
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "b"
+   },
+   "reserved": 23068672,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 23068672
+}

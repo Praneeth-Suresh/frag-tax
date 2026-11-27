@@ -1,0 +1,250 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "devlog_small_then_large",
+ "doc": "devlog: 8x16 MiB then 4x32 MiB -> 256 MiB (no expandable)",
+ "conf": "expandable_segments:False",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s0",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 16777216,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s1",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 33554432,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s2",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 50331648,
+   "allocated": 50331648,
+   "active": 50331648
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s3",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 67108864,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s4",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 83886080,
+   "allocated": 83886080,
+   "active": 83886080
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s5",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 100663296,
+   "allocated": 100663296,
+   "active": 100663296
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s6",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 117440512,
+   "allocated": 117440512,
+   "active": 117440512
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s7",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 134217728,
+   "allocated": 134217728,
+   "active": 134217728
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s0"
+   },
+   "reserved": 134217728,
+   "allocated": 117440512,
+   "active": 117440512
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s1"
+   },
+   "reserved": 134217728,
+   "allocated": 100663296,
+   "active": 100663296
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s2"
+   },
+   "reserved": 134217728,
+   "allocated": 83886080,
+   "active": 83886080
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s3"
+   },
+   "reserved": 134217728,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s4"
+   },
+   "reserved": 134217728,
+   "allocated": 50331648,
+   "active": 50331648
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s5"
+   },
+   "reserved": 134217728,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s6"
+   },
+   "reserved": 134217728,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s7"
+   },
+   "reserved": 134217728,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "l0",
+    "size": 33554432,
+    "stream": 0
+   },
+   "reserved": 167772160,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "l1",
+    "size": 33554432,
+    "stream": 0
+   },
+   "reserved": 201326592,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "l2",
+    "size": 33554432,
+    "stream": 0
+   },
+   "reserved": 234881024,
+   "allocated": 100663296,
+   "active": 100663296
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "l3",
+    "size": 33554432,
+    "stream": 0
+   },
+   "reserved": 268435456,
+   "allocated": 134217728,
+   "active": 134217728
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "l0"
+   },
+   "reserved": 268435456,
+   "allocated": 100663296,
+   "active": 100663296
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "l1"
+   },
+   "reserved": 268435456,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "l2"
+   },
+   "reserved": 268435456,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "l3"
+   },
+   "reserved": 268435456,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 268435456
+}

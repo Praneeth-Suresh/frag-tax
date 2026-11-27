@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "coalescing",
+ "doc": "free neighbours merge; free blocks between live blocks do not",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 5242880,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 5242880,
+   "active": 5242880
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 5242880,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 10485760,
+   "active": 10485760
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "c",
+    "size": 5242880,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 15728640,
+   "active": 15728640
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "b"
+   },
+   "reserved": 20971520,
+   "allocated": 10485760,
+   "active": 10485760
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "c"
+   },
+   "reserved": 20971520,
+   "allocated": 5242880,
+   "active": 5242880
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 20971520,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "empty_cache"
+   },
+   "reserved": 0,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 20971520
+}

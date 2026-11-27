@@ -1,0 +1,186 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "expandable_empty_cache",
+ "doc": "empty_cache unmaps only wholly free 20 MiB pages",
+ "conf": "expandable_segments:True",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s0",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 20971520,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s1",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 41943040,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s2",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 62914560,
+   "allocated": 50331648,
+   "active": 50331648
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s3",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 83886080,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s4",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 83886080,
+   "allocated": 83886080,
+   "active": 83886080
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s5",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 104857600,
+   "allocated": 100663296,
+   "active": 100663296
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s6",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 125829120,
+   "allocated": 117440512,
+   "active": 117440512
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "s7",
+    "size": 16777216,
+    "stream": 0
+   },
+   "reserved": 146800640,
+   "allocated": 134217728,
+   "active": 134217728
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s0"
+   },
+   "reserved": 146800640,
+   "allocated": 117440512,
+   "active": 117440512
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s1"
+   },
+   "reserved": 146800640,
+   "allocated": 100663296,
+   "active": 100663296
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s2"
+   },
+   "reserved": 146800640,
+   "allocated": 83886080,
+   "active": 83886080
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s3"
+   },
+   "reserved": 146800640,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "empty_cache"
+   },
+   "reserved": 83886080,
+   "allocated": 67108864,
+   "active": 67108864
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s4"
+   },
+   "reserved": 83886080,
+   "allocated": 50331648,
+   "active": 50331648
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s5"
+   },
+   "reserved": 83886080,
+   "allocated": 33554432,
+   "active": 33554432
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s6"
+   },
+   "reserved": 83886080,
+   "allocated": 16777216,
+   "active": 16777216
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "s7"
+   },
+   "reserved": 83886080,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "empty_cache"
+   },
+   "reserved": 0,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 146800640
+}

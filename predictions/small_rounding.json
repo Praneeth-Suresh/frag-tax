@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+ "name": "small_rounding",
+ "doc": "100 B rounds to 512 B; 2 MiB small segment; split/no-split at 1 MiB",
+ "conf": "",
+ "rows": [
+  {
+   "op": {
+    "op": "alloc",
+    "id": "a",
+    "size": 100,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 512,
+   "active": 512
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "b",
+    "size": 1048576,
+    "stream": 0
+   },
+   "reserved": 2097152,
+   "allocated": 1049088,
+   "active": 1049088
+  },
+  {
+   "op": {
+    "op": "alloc",
+    "id": "c",
+    "size": 1048576,
+    "stream": 0
+   },
+   "reserved": 4194304,
+   "allocated": 2097664,
+   "active": 2097664
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "a"
+   },
+   "reserved": 4194304,
+   "allocated": 2097152,
+   "active": 2097152
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "b"
+   },
+   "reserved": 4194304,
+   "allocated": 1048576,
+   "active": 1048576
+  },
+  {
+   "op": {
+    "op": "free",
+    "id": "c"
+   },
+   "reserved": 4194304,
+   "allocated": 0,
+   "active": 0
+  },
+  {
+   "op": {
+    "op": "empty_cache"
+   },
+   "reserved": 0,
+   "allocated": 0,
+   "active": 0
+  }
+ ],
+ "peak_reserved": 4194304
+}
