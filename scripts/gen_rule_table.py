@@ -27,9 +27,7 @@ def table() -> str:
             if m:
                 file, a, b, note = m.group(1), m.group(2), m.group(3), m.group(4).strip()
                 rel = py.relative_to(ROOT / "src")
-                rows.append(
-                    f"| `{rel}:{n}` | {note or '-'} | [`{file}` L{a}-{b}]({REPO}/{file}#L{a}-L{b}) |"
-                )
+                rows.append(f"| `{rel}:{n}` | {note or '-'} | [`{file}` L{a}-{b}]({REPO}/{file}#L{a}-L{b}) |")
     head = "| Simulator code | Rule / function | PyTorch source at the pinned commit |\n|---|---|---|\n"
     return head + "\n".join(rows) + "\n"
 

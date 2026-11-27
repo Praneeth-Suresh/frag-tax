@@ -19,7 +19,7 @@ Each guide has a worked example that lives in the repository and is run by the t
 The worked example is `examples/extending/first_fit_policy.py` (a 60-line first-fit arena):
 
 ```python
---8<-- "examples/extending/first_fit_policy.py"
+--8 < --"examples/extending/first_fit_policy.py"
 ```
 
 The test checks that it replays real-shaped traces and never goes below the lower bound; the
@@ -39,7 +39,7 @@ automatically.
 Worked example (`examples/extending/matmul_workload.py`, run in the tests):
 
 ```python
---8<-- "examples/extending/matmul_workload.py"
+--8 < --"examples/extending/matmul_workload.py"
 ```
 
 ## Add a lower bound
@@ -55,7 +55,7 @@ Worked example (`examples/extending/matmul_workload.py`, run in the tests):
 Worked example (`examples/extending/lower_bound_example.py`, tested against LB0 and the packer):
 
 ```python
---8<-- "examples/extending/lower_bound_example.py"
+--8 < --"examples/extending/lower_bound_example.py"
 ```
 
 ## Support a new PyTorch version

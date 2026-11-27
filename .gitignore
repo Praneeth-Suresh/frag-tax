@@ -11,3 +11,4 @@ site/
 dist/
 results/
 *.egg-info/
+coverage.json

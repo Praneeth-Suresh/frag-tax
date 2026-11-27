@@ -43,6 +43,8 @@ module-name = "frag_tax"
 line-length = 110
 target-version = "py311"
 src = ["src", "tests"]
+extend-exclude = ["refs"]
+force-exclude = true
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "T20", "RUF", "N"]

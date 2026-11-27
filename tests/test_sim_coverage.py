@@ -296,3 +296,33 @@ def test_record_with_native_ignores_non_input_events() -> None:
     assert [e.kind for e in twice.events if e.kind is EventKind.ALLOC] == [
         e.kind for e in once.events if e.kind is EventKind.ALLOC
     ]
+
+
+def test_expandable_best_fit_prefers_a_fixed_hole_over_a_growable_tail() -> None:
+    a = NativeAllocator("expandable_segments:True")
+    ha = a.malloc(6 * MiB, 0)
+    hb = a.malloc(2 * MiB, 0)
+    hc = a.malloc(8 * MiB, 0)  # 16 MiB used of the 20 MiB page: a 4 MiB tail that can still grow
+    a.free(ha)  # a 6 MiB hole at the start of the segment
+    addr_hole = a.address_of(hb) - 6 * MiB
+    h = a.malloc(3 * MiB, 0)  # the 4 MiB tail is "smaller" but can grow: the fixed 6 MiB hole is preferred
+    assert a.address_of(h) == addr_hole and a.reserved_bytes() == 20 * MiB
+    assert hc and sorted(s for _, s, _ in a.iter_blocks())  # iter_blocks skips unmapped blocks
+    a.empty_cache()
+    a.check_invariants()
+
+
+def test_size_classes_empty_cache_and_record_immediate_free() -> None:
+    p = create_policy("size_classes")
+    h = p.malloc(100 * 1024, 0)
+    p.free(h)
+    p.empty_cache()
+    assert p.reserved_bytes() == 0
+    b = TraceBuilder(completed=False)
+    b.alloc("x", 3 * MiB)
+    b.free("x")
+    rec = record_with_native(b.build(), "")
+    assert [e.kind for e in rec.events if e.kind in (EventKind.FREE_REQUESTED, EventKind.FREE_COMPLETED)] == [
+        EventKind.FREE_REQUESTED,
+        EventKind.FREE_COMPLETED,
+    ]

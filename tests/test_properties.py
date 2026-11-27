@@ -18,11 +18,20 @@ from frag_tax.bounds.packing import best_packing, verify_packing
 from frag_tax.sim.config import DeviceModel
 from frag_tax.sim.engine import ReplayOptions, replay
 from frag_tax.sim.native import NativeAllocator
-from frag_tax.sim.policy import AllocatorPolicy, OutOfMemory, available_policies, create_policy
+from frag_tax.sim.policy import AllocatorPolicy, OutOfMemory, create_policy
 from frag_tax.sim.record import record_with_native
 from frag_tax.trace.schema import Trace
 from frag_tax.units import MiB
 from tests.strategies import CAPACITY, CONFS, scripts, traces
+
+BUILTIN_POLICIES = (
+    "pytorch_native",
+    "bestfit_global",
+    "size_classes",
+    "buddy",
+    "learned",
+    "offline_packer",
+)
 
 
 def run_script(policy: AllocatorPolicy, ops: list[tuple[str, int, int]], check: bool = True) -> list[int]:
@@ -103,7 +112,7 @@ def test_native_returns_to_zero_after_free_all_and_empty_cache(
     assert sim.reserved_bytes() == 0 and sim.allocated_bytes() == 0
 
 
-@pytest.mark.parametrize("name", [n for n in available_policies()])
+@pytest.mark.parametrize("name", BUILTIN_POLICIES)
 @given(ops=scripts(max_ops=40))
 def test_every_policy_accounting_and_release(name: str, ops: list[tuple[str, int, int]]) -> None:
     pol = create_policy(name)
@@ -137,7 +146,7 @@ def test_bounds_chain_and_policies_respect_the_lower_bound(tr: Trace) -> None:
     assert lb <= pk.peak  # LB <= OPT <= best feasible packing
     assert lb0(Instance.from_trace(tr)) <= lb  # rounding up can only add
     head = lb_granule(lb, 2 * MiB)
-    for name in available_policies():
+    for name in BUILTIN_POLICIES:
         pol = create_policy(name)
         res = replay(tr, pol, ReplayOptions(frag_samples=0))
         assert res.peak_reserved >= head, (name, res.peak_reserved, head)

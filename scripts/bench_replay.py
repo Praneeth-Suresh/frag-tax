@@ -24,7 +24,9 @@ def make_trace(n_allocs: int, seed: int = 0):  # type: ignore[no-untyped-def]
         if len(live) > 64 or (live and rng.random() < 0.45):
             b.free(live.pop(rng.randrange(max(0, len(live) - 16), len(live))))
         name = f"t{i}"
-        b.alloc(name, rng.choice([300, 64 * KiB, 900 * KiB, 2 * MiB, 7 * MiB, 24 * MiB]) + rng.randint(0, 4096))
+        b.alloc(
+            name, rng.choice([300, 64 * KiB, 900 * KiB, 2 * MiB, 7 * MiB, 24 * MiB]) + rng.randint(0, 4096)
+        )
         live.append(name)
     return b.build()
 
