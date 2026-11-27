@@ -1,0 +1,12 @@
+workload: lora_swap
+model_name: Qwen/Qwen2.5-0.5B
+dtype: bfloat16
+mode: serve
+n_adapters: 8
+ranks: [8, 16, 32, 64]
+keep_resident: 2
+batch_size: 4
+seq_len: 256
+run: {seed: 1234, steps: 200, out_dir: results/lora_swap}
+capture: {checkpoint_every: 10}
+slurm: {job_name: ftax-lora, time: "01:00:00", gpus_per_node: 1}

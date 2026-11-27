@@ -1,0 +1,8 @@
+workload: fsdp
+model_name: Qwen/Qwen2.5-1.5B
+dtype: bfloat16
+batch_size: 2
+seq_len: 1024
+run: {seed: 1234, steps: 30, out_dir: results/fsdp}
+capture: {checkpoint_every: 5}
+slurm: {job_name: ftax-fsdp, time: "02:00:00", nodes: 1, gpus_per_node: 4}

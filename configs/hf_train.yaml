@@ -1,0 +1,9 @@
+workload: hf_train
+model_name: Qwen/Qwen2.5-0.5B
+dtype: bfloat16
+batch_size: 4
+seq_len: 1024
+run: {seed: 1234, steps: 30, out_dir: results/hf_train}
+capture: {checkpoint_every: 5, stack_level: none}
+alloc: {conf: ""}
+slurm: {job_name: ftax-hf, time: "01:00:00", gpus_per_node: 1}

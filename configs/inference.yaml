@@ -1,0 +1,9 @@
+workload: inference
+model_name: Qwen/Qwen2.5-0.5B
+dtype: bfloat16
+batch_size: 8
+max_new_tokens: 64
+lengths: {kind: longtail, min_len: 16, max_len: 2048, median: 128, sigma: 1.0}
+run: {seed: 1234, steps: 100, out_dir: results/inference}
+capture: {checkpoint_every: 10}
+slurm: {job_name: ftax-infer, time: "01:00:00", gpus_per_node: 1}
