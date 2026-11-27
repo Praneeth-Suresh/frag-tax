@@ -1,0 +1,79 @@
+[project]
+name = "frag-tax"
+version = "0.1.0"
+description = "How much GPU memory does PyTorch's CUDA caching allocator lose to fragmentation, and how much would a better allocator save?"
+readme = "README.md"
+license = { text = "BSD-3-Clause" }
+authors = [{ name = "Praneeth Suresh", email = "praneeth.suresh.s@gmail.com" }]
+requires-python = ">=3.11"
+dependencies = [
+    "pyarrow>=15",
+    "sortedcontainers>=2.4",
+    "pydantic>=2.6",
+    "pyyaml>=6",
+    "typer>=0.12",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+gpu = ["torch>=2.5", "transformers>=4.44", "peft>=0.12", "accelerate>=0.33", "datasets>=2.20"]
+solver = ["scipy>=1.11"]
+docs = ["mkdocs>=1.6", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.26"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8", "pytest-cov>=5", "hypothesis>=6.100", "mypy>=1.10", "ruff>=0.5",
+    "pre-commit>=3.7", "types-PyYAML", "pyarrow-stubs>=10", "scipy>=1.11",
+    "mkdocs>=1.6", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.26",
+    "shellcheck-py>=0.10",
+]
+
+[project.scripts]
+ftax = "frag_tax.cli.main:app"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "frag_tax"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "T20", "RUF", "N"]
+ignore = ["RUF012", "N802", "N803", "N806"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["T20", "B", "E501"]
+"src/frag_tax/cli/**" = ["T20", "B008"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["torch.*", "transformers.*", "peft.*", "accelerate.*", "datasets.*", "sortedcontainers.*", "scipy.*", "matplotlib.*", "hypothesis.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers -p no:cacheprovider"
+markers = [
+    "gpu: needs a CUDA GPU (auto-skipped when none is present)",
+    "slow: long property-based or large tests",
+    "solver: needs the optional MIP solver (scipy/HiGHS)",
+    "diff: differential test against real allocator code (needs a built stub)",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["src/frag_tax"]
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@abstractmethod", "\\.\\.\\."]
