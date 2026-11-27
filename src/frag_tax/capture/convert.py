@@ -96,14 +96,13 @@ def check_ring_buffer(entries: list[dict[str, Any]], max_entries: int) -> None:
         )
 
 
-def snapshot_to_events(
-    snapshot: dict[str, Any], device: int = 0
-) -> tuple[list[Event], dict[int, int]]:
+def snapshot_to_events(snapshot: dict[str, Any], device: int = 0) -> tuple[list[Event], dict[int, int]]:
     """Convert ``device_traces[device]`` to events.
 
     Entries tagged ``ftax:empty_cache`` become their ``SEGMENT_*`` outputs followed by one
-    ``EMPTY_CACHE`` event (inputs follow their outputs, as ``ALLOC`` follows ``SEGMENT_ALLOC``) (their synchronize-induced ``FREE_COMPLETED`` are dropped: the simulator
-    reproduces them). Returns the events and a map ``checkpoint step -> first event index``.
+    ``EMPTY_CACHE`` event (inputs follow their outputs, as ``ALLOC`` follows ``SEGMENT_ALLOC``).
+    Their synchronize-induced ``FREE_COMPLETED`` entries are dropped because the simulator
+    reproduces them. Returns the events and a map ``checkpoint step -> first event index``.
     """
     try:
         raw = snapshot["device_traces"][device]
@@ -119,28 +118,36 @@ def snapshot_to_events(
             events.append(Event(group[0], EventKind.EMPTY_CACHE, group[1], 0, 0, device))
             group = None
 
-    for e in raw:
-        action = e["action"]
+    for row in raw:
+        action = row["action"]
         if action in IGNORED_ACTIONS:
             continue
         kind = ACTIONS.get(action)
         if kind is None:
             raise SnapshotFormatError(f"unknown trace action {action!r}")
-        tag = str(e.get("user_metadata", "") or "")
+        tag = str(row.get("user_metadata", "") or "")
         if tag.startswith(TAG_CHECKPOINT):
             step = int(tag[len(TAG_CHECKPOINT) :])
             cp_first.setdefault(step, len(events))
         tagged_empty = tag == TAG_EMPTY_CACHE
         if not tagged_empty:
             close_group()
-        t = int(e["time_us"])
+        t = int(row["time_us"])
         if tagged_empty:
-            group = (t, int(e["stream"]))
+            group = (t, int(row["stream"]))
             if kind is EventKind.FREE_COMPLETED:
                 continue  # synchronize-induced; the simulator reproduces it
-        addr = int(e["device_free"] if action == "oom" and "device_free" in e else e.get("addr", 0))
+        addr = int(row["device_free"] if action == "oom" and "device_free" in row else row.get("addr", 0))
         events.append(
-            Event(t, kind, int(e["stream"]), addr, int(e["size"]), device, pool_str(e.get("pool_id")))
+            Event(
+                t,
+                kind,
+                int(row["stream"]),
+                addr,
+                int(row["size"]),
+                device,
+                pool_str(row.get("pool_id")),
+            )
         )
     close_group()
     return events, cp_first

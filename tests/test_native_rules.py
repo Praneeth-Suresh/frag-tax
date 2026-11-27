@@ -52,15 +52,27 @@ def test_roundup_next_division_edge_cases() -> None:
 # -- get_allocation_size (L3857-3865) and pool choice (L3803) --------------------------------------
 @pytest.mark.parametrize(
     ("size", "alloc"),
-    [(512, 2 * MiB), (MiB, 2 * MiB), (MiB + 512, 20 * MiB), (10 * MiB - 512, 20 * MiB),
-     (10 * MiB, 10 * MiB), (10 * MiB + 512, 12 * MiB), (33 * MiB, 34 * MiB)],
+    [
+        (512, 2 * MiB),
+        (MiB, 2 * MiB),
+        (MiB + 512, 20 * MiB),
+        (10 * MiB - 512, 20 * MiB),
+        (10 * MiB, 10 * MiB),
+        (10 * MiB + 512, 12 * MiB),
+        (33 * MiB, 34 * MiB),
+    ],
 )
 def test_segment_size_by_request_size(size: int, alloc: int) -> None:
     assert mk().allocation_size(size) == alloc
 
 
 def test_segment_size_is_the_reserved_bytes_of_a_first_allocation() -> None:
-    for size, alloc in [(100, 2 * MiB), (2 * MiB, 20 * MiB), (10 * MiB, 10 * MiB), (13 * MiB, 14 * MiB)]:
+    for size, alloc in [
+        (100, 2 * MiB),
+        (2 * MiB, 20 * MiB),
+        (10 * MiB, 10 * MiB),
+        (13 * MiB, 14 * MiB),
+    ]:
         a = mk()
         a.malloc(size, 0)
         assert a.reserved_bytes() == alloc
@@ -362,7 +374,7 @@ def test_free_block_sizes_and_stats_accessors() -> None:
     assert a.free_block_sizes() == [20 * MiB]
     s = a.stats()
     assert s["num_device_alloc"] == 1 and set(s) >= {"num_ooms", "num_alloc_retries"}
-    assert a.live_extents() == [] and list(a.iter_blocks())[0][1] == 20 * MiB
+    assert a.live_extents() == [] and next(iter(a.iter_blocks()))[1] == 20 * MiB
     assert a.layout()[0][0] is True
 
 
@@ -380,9 +392,14 @@ def test_registry_and_spec_syntax() -> None:
     import frag_tax.sim.policies  # noqa: F401
     from frag_tax.sim.policy import available_policies, register_policy
 
-    assert {"pytorch_native", "buddy", "size_classes", "learned", "offline_packer", "bestfit_global"} <= set(
-        available_policies()
-    )
+    assert {
+        "pytorch_native",
+        "buddy",
+        "size_classes",
+        "learned",
+        "offline_packer",
+        "bestfit_global",
+    } <= set(available_policies())
     with pytest.raises(ValueError):
         register_policy("pytorch_native")(NativeAllocator)
 

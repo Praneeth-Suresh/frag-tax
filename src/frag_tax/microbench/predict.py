@@ -25,7 +25,7 @@ def predict_case(case: Case) -> dict[str, Any]:
     pending: list[str] = []
     stream_use: set[str] = set()
     synced = False
-    rows = []
+    rows: list[dict[str, Any]] = []
     for op in case.ops:
         kind = op["op"]
         if kind == "alloc":
@@ -74,8 +74,17 @@ def write_predictions(out_dir: Path) -> list[Path]:
     for c in CASES:
         pred = predict_case(c)
         p = out_dir / f"{c.name}.json"
-        p.write_text(json.dumps({"version": PREDICTION_VERSION, "simulator": "pytorch v2.15.0 "
-                                 "31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457", **pred}, indent=1) + "\n")
+        p.write_text(
+            json.dumps(
+                {
+                    "version": PREDICTION_VERSION,
+                    "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+                    **pred,
+                },
+                indent=1,
+            )
+            + "\n"
+        )
         paths.append(p)
         index.append({"name": c.name, "conf": c.conf, "peak_reserved_mib": pred["peak_reserved"] / MiB})
     (out_dir / "index.json").write_text(json.dumps(index, indent=1) + "\n")

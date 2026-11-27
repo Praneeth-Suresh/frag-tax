@@ -24,8 +24,7 @@ class OutOfMemory(Exception):
 
     def __init__(self, requested: int, reserved: int, allocated: int) -> None:
         super().__init__(
-            f"out of memory: requested {requested} B with {reserved} B reserved "
-            f"and {allocated} B allocated"
+            f"out of memory: requested {requested} B with {reserved} B reserved and {allocated} B allocated"
         )
         self.requested = requested
         self.reserved = reserved

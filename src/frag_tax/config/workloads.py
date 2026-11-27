@@ -89,7 +89,9 @@ _ADAPTER: TypeAdapter[Any] = TypeAdapter(WorkloadConfig)
 WORKLOADS = ("hf_train", "fsdp", "inference", "lora_swap")
 
 
-def parse_config(data: dict[str, Any]) -> HFTrainConfig | FSDPConfig | InferenceConfig | LoraSwapConfig:
+def parse_config(
+    data: dict[str, Any],
+) -> HFTrainConfig | FSDPConfig | InferenceConfig | LoraSwapConfig:
     """Validate a dict into the right config class (by its ``workload`` key)."""
     return _ADAPTER.validate_python(data)  # type: ignore[no-any-return]
 

@@ -40,8 +40,12 @@ def _header(cfg: AnyConfig) -> list[str]:
     ]
     if s.gpus_per_node:
         lines.append(f"#SBATCH --gres={gres}")
-    for flag, val in (("account", s.account), ("partition", s.partition), ("qos", s.qos),
-                      ("constraint", s.constraint)):
+    for flag, val in (
+        ("account", s.account),
+        ("partition", s.partition),
+        ("qos", s.qos),
+        ("constraint", s.constraint),
+    ):
         if val:
             lines.append(f"#SBATCH --{flag}={val}")
     if s.mem_gb:
@@ -81,9 +85,7 @@ def render_sbatch(cfg: AnyConfig, config_path: str, run_id: str = "manual") -> s
     if kind == "single_gpu":
         out.append(f"srun python -m {module} --config {cfg_q}")
     elif kind == "multi_gpu":
-        out.append(
-            f"torchrun --standalone --nproc_per_node={s.gpus_per_node} -m {module} --config {cfg_q}"
-        )
+        out.append(f"torchrun --standalone --nproc_per_node={s.gpus_per_node} -m {module} --config {cfg_q}")
     else:
         out += [
             'HEAD_NODE=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)',

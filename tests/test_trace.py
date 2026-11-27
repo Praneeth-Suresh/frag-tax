@@ -40,8 +40,16 @@ def small_trace() -> Trace:
     b.free_requested("b")
     b.free_completed("b")
     t = b.build()
-    t.initial = [InitialSegment(0x1000, 4 * MiB, 0, True, False,
-                                (InitialBlock(MiB, 1000, "active_allocated"), InitialBlock(3 * MiB, 0, "inactive")))]
+    t.initial = [
+        InitialSegment(
+            0x1000,
+            4 * MiB,
+            0,
+            True,
+            False,
+            (InitialBlock(MiB, 1000, "active_allocated"), InitialBlock(3 * MiB, 0, "inactive")),
+        )
+    ]
     t.checkpoints = [Checkpoint(2, 1, 4 * MiB, MiB, MiB, 3 * MiB)]
     t.meta = {"workload": "unit", "alloc_conf": ""}
     return t
@@ -92,7 +100,9 @@ def test_validation_rules() -> None:
     validate_trace(Trace([ok, Event(2, EventKind.FREE_REQUESTED, 0, 16, 1)]))
     with pytest.raises(TraceError, match="back in time"):
         validate_trace(Trace([Event(5, EventKind.ALLOC, 0, 16, 1), Event(4, EventKind.ALLOC, 0, 32, 1)]))
-    validate_trace(Trace([Event(5, EventKind.ALLOC, 0, 16, 1), Event(4, EventKind.ALLOC, 1, 32, 1)]))  # other stream
+    validate_trace(
+        Trace([Event(5, EventKind.ALLOC, 0, 16, 1), Event(4, EventKind.ALLOC, 1, 32, 1)])
+    )  # other stream
     with pytest.raises(TraceError, match="still live"):
         validate_trace(Trace([ok, Event(2, EventKind.ALLOC, 0, 16, 1)]))
     with pytest.raises(TraceError, match="matches no live alloc"):
@@ -136,7 +146,10 @@ class Evil:
 
 
 def test_safe_pickle_loads_plain_data() -> None:
-    data = {"segments": [{"a": 1, "b": (1, 2), "c": {3, 4}, "d": frozenset({1}), "e": b"x"}], "t": 1.5}
+    data = {
+        "segments": [{"a": 1, "b": (1, 2), "c": {3, 4}, "d": frozenset({1}), "e": b"x"}],
+        "t": 1.5,
+    }
     assert safe_loads(pickle.dumps(data)) == data
 
 
@@ -154,13 +167,23 @@ def test_safe_pickle_refuses_code_execution(tmp_path: Path) -> None:
 
 
 # -- snapshot conversion ------------------------------------------------------------------------------
-def snap(entries: list[dict[str, object]], segments: list[dict[str, object]] | None = None) -> dict[str, object]:
+def snap(
+    entries: list[dict[str, object]], segments: list[dict[str, object]] | None = None
+) -> dict[str, object]:
     return {"segments": segments or [], "device_traces": [entries], "allocator_settings": {"x": 1}}
 
 
 def entry(action: str, addr: int, size: int, t: int, **kw: object) -> dict[str, object]:
-    return {"action": action, "addr": addr, "size": size, "stream": 7, "time_us": t, "pool_id": (0, 0),
-            "user_metadata": "", **kw}
+    return {
+        "action": action,
+        "addr": addr,
+        "size": size,
+        "stream": 7,
+        "time_us": t,
+        "pool_id": (0, 0),
+        "user_metadata": "",
+        **kw,
+    }
 
 
 def test_pool_str() -> None:
@@ -168,12 +191,29 @@ def test_pool_str() -> None:
 
 
 def test_initial_segments_conversion() -> None:
-    s = [{"address": 0x2000, "total_size": 2 * MiB, "stream": 7, "segment_type": "small", "is_expandable": False,
-          "segment_pool_id": (0, 0), "device": 0,
-          "blocks": [{"size": 512, "requested_size": 100, "state": "active_allocated"},
-                     {"size": 2 * MiB - 512, "requested_size": 0, "state": "inactive"}]},
-         {"address": 0x1000, "total_size": 4 * MiB, "stream": 7, "segment_type": "large", "device": 1,
-          "blocks": []}]
+    s = [
+        {
+            "address": 0x2000,
+            "total_size": 2 * MiB,
+            "stream": 7,
+            "segment_type": "small",
+            "is_expandable": False,
+            "segment_pool_id": (0, 0),
+            "device": 0,
+            "blocks": [
+                {"size": 512, "requested_size": 100, "state": "active_allocated"},
+                {"size": 2 * MiB - 512, "requested_size": 0, "state": "inactive"},
+            ],
+        },
+        {
+            "address": 0x1000,
+            "total_size": 4 * MiB,
+            "stream": 7,
+            "segment_type": "large",
+            "device": 1,
+            "blocks": [],
+        },
+    ]
     segs = initial_segments({"segments": s})
     assert len(segs) == 1 and segs[0].address == 0x2000 and not segs[0].is_large
     assert segs[0].blocks[0].requested_size == 100
@@ -194,8 +234,14 @@ def test_snapshot_to_events_actions_and_tags() -> None:
     ]
     events, cp = snapshot_to_events(snap(raw))
     kinds = [e.kind for e in events]
-    assert kinds == [EventKind.SEGMENT_ALLOC, EventKind.ALLOC, EventKind.FREE_REQUESTED,
-                     EventKind.SEGMENT_FREE, EventKind.EMPTY_CACHE, EventKind.OOM]  # empty_cache group: FREE_COMPLETED dropped
+    assert kinds == [
+        EventKind.SEGMENT_ALLOC,
+        EventKind.ALLOC,
+        EventKind.FREE_REQUESTED,
+        EventKind.SEGMENT_FREE,
+        EventKind.EMPTY_CACHE,
+        EventKind.OOM,
+    ]  # empty_cache group: FREE_COMPLETED dropped
     assert cp == {5: 1} and events[-1].addr == 123
     with pytest.raises(SnapshotFormatError):
         snapshot_to_events(snap([entry("bogus", 0, 0, 1)]))
@@ -210,13 +256,25 @@ def test_ring_buffer_overflow_fails_loudly() -> None:
 
 
 def test_snapshots_to_trace_with_checkpoints() -> None:
-    raw = [entry("segment_alloc", 0x10, 2 * MiB, 1), entry("alloc", 0x10, 100, 2, user_metadata="ftax:cp:1"),
-           entry("free_requested", 0x10, 100, 3, user_metadata="ftax:cp:1"),
-           entry("free_completed", 0x10, 100, 4, user_metadata="ftax:cp:1")]
-    stats = {"reserved_bytes.all.current": 2 * MiB, "allocated_bytes.all.current": 512,
-             "active_bytes.all.current": 512, "inactive_split_bytes.all.current": 0}
-    tr = snapshots_to_trace({"segments": []}, snap(raw), max_entries=100,
-                            checkpoints=[{"step": 1, "stats": stats}, {"step": 99, "stats": stats}], meta={"k": 1})
+    raw = [
+        entry("segment_alloc", 0x10, 2 * MiB, 1),
+        entry("alloc", 0x10, 100, 2, user_metadata="ftax:cp:1"),
+        entry("free_requested", 0x10, 100, 3, user_metadata="ftax:cp:1"),
+        entry("free_completed", 0x10, 100, 4, user_metadata="ftax:cp:1"),
+    ]
+    stats = {
+        "reserved_bytes.all.current": 2 * MiB,
+        "allocated_bytes.all.current": 512,
+        "active_bytes.all.current": 512,
+        "inactive_split_bytes.all.current": 0,
+    }
+    tr = snapshots_to_trace(
+        {"segments": []},
+        snap(raw),
+        max_entries=100,
+        checkpoints=[{"step": 1, "stats": stats}, {"step": 99, "stats": stats}],
+        meta={"k": 1},
+    )
     assert tr.checkpoints[0].event_index == 1 and tr.checkpoints[1].event_index == len(tr.events)
     assert tr.meta["allocator_settings"] == {"x": 1}
     validate_trace(tr)

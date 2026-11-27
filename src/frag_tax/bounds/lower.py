@@ -82,8 +82,7 @@ def window_items(inst: Instance, max_items: int, at: int | None = None) -> list[
     while len(chosen) < max_items:
         # grow the window breadth-first along the "lifetimes overlap" graph, most constraining first
         cand = [
-            i for i, it in enumerate(items)
-            if i not in members and any(it.overlaps(items[j]) for j in chosen)
+            i for i, it in enumerate(items) if i not in members and any(it.overlaps(items[j]) for j in chosen)
         ]
         if not cand:
             break
@@ -158,7 +157,7 @@ def lb_window(
     )
     dual = getattr(res, "mip_dual_bound", None)
     if res.status == 0 and res.x is not None:
-        value = int(round(res.fun))
+        value = round(res.fun)
         return WindowBound(max(base, value), n, "optimal", upper)
     if dual is None or dual != dual:  # NaN
         return WindowBound(base, n, "time_limit", upper)

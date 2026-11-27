@@ -32,7 +32,6 @@ items_st = st.lists(
 ).map(lambda L: Instance(tuple(Item(s, s + d, z) for s, d, z in L), 30))
 
 
-
 def test_instance_from_trace_lifetimes_and_sizes() -> None:
     b = TraceBuilder()
     b.alloc("a", 1000)
@@ -61,11 +60,24 @@ def test_free_at_requested_vs_completed() -> None:
 
 
 def test_initial_blocks_and_private_pools_in_instances() -> None:
-    seg = InitialSegment(100, 2 * MiB, 0, False, False,
-                         (InitialBlock(512, 500, "active_allocated"), InitialBlock(512, 400, "active_pending_free"),
-                          InitialBlock(MiB, 0, "inactive")))
-    ev = [Event(1, EventKind.FREE_REQUESTED, 0, 100, 500), Event(2, EventKind.FREE_COMPLETED, 0, 100, 500),
-          Event(3, EventKind.FREE_COMPLETED, 0, 612, 400), Event(4, EventKind.ALLOC, 0, 9, 7, pool="1:1")]
+    seg = InitialSegment(
+        100,
+        2 * MiB,
+        0,
+        False,
+        False,
+        (
+            InitialBlock(512, 500, "active_allocated"),
+            InitialBlock(512, 400, "active_pending_free"),
+            InitialBlock(MiB, 0, "inactive"),
+        ),
+    )
+    ev = [
+        Event(1, EventKind.FREE_REQUESTED, 0, 100, 500),
+        Event(2, EventKind.FREE_COMPLETED, 0, 100, 500),
+        Event(3, EventKind.FREE_COMPLETED, 0, 612, 400),
+        Event(4, EventKind.ALLOC, 0, 9, 7, pool="1:1"),
+    ]
     tr = Trace(ev, initial=[seg])
     assert lb0(Instance.from_trace(tr)) == 500
     assert lb0(Instance.from_trace(tr, free_at="completed")) == 900
@@ -105,8 +117,11 @@ def test_lb0_le_opt_le_heuristic(inst: Instance) -> None:
 
 @given(items_st)
 def test_every_packer_is_feasible(inst: Instance) -> None:
-    for pk in (pack_sweep(inst), pack_in_order(inst, range(len(inst.items))),
-               pack_in_order(inst, range(len(inst.items)), best_fit=True)):
+    for pk in (
+        pack_sweep(inst),
+        pack_in_order(inst, range(len(inst.items))),
+        pack_in_order(inst, range(len(inst.items)), best_fit=True),
+    ):
         assert isinstance(pk, Packing) and verify_packing(inst, pk.offsets) == pk.peak >= lb0(inst)
 
 

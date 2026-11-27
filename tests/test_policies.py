@@ -20,13 +20,28 @@ from frag_tax.units import KiB, MiB
 
 
 def test_online_flags() -> None:
-    online = {n: create_policy(n).online for n in
-              ("pytorch_native", "bestfit_global", "size_classes", "buddy", "learned", "offline_packer")}
-    assert online == {"pytorch_native": True, "bestfit_global": True, "size_classes": True, "buddy": True,
-                      "learned": True, "offline_packer": False}
+    online = {
+        n: create_policy(n).online
+        for n in (
+            "pytorch_native",
+            "bestfit_global",
+            "size_classes",
+            "buddy",
+            "learned",
+            "offline_packer",
+        )
+    }
+    assert online == {
+        "pytorch_native": True,
+        "bestfit_global": True,
+        "size_classes": True,
+        "buddy": True,
+        "learned": True,
+        "offline_packer": False,
+    }
     for n in online:
-        assert create_policy(n).__class__.__doc__ and ("online" in sys.modules[create_policy(n).__module__].__doc__.lower()
-                                                       or "offline" in sys.modules[create_policy(n).__module__].__doc__.lower())
+        doc = (sys.modules[create_policy(n).__module__].__doc__ or "").lower()
+        assert create_policy(n).__class__.__doc__ and ("online" in doc or "offline" in doc)
 
 
 import sys  # noqa: E402
@@ -210,8 +225,14 @@ def test_offline_packer_oom_and_items() -> None:
     b.alloc("b", 30 * MiB)
     res = replay(b.build(), OfflinePacker(DeviceModel(capacity_bytes=40 * MiB)), ReplayOptions(on_oom="skip"))
     assert res.n_oom == 1
-    seg = InitialSegment(100, 2 * MiB, 0, False, False, (InitialBlock(512, 100, "active_allocated"),
-                                                         InitialBlock(MiB, 0, "inactive")))
+    seg = InitialSegment(
+        100,
+        2 * MiB,
+        0,
+        False,
+        False,
+        (InitialBlock(512, 100, "active_allocated"), InitialBlock(MiB, 0, "inactive")),
+    )
     ev = TraceBuilder()
     ev.alloc("x", 5)
     t = ev.build()

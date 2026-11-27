@@ -40,16 +40,16 @@ build-backend = "uv_build"
 module-name = "frag_tax"
 
 [tool.ruff]
-line-length = 100
+line-length = 110
 target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "T20", "RUF", "N"]
-ignore = ["RUF012", "N802", "N803", "N806"]
+ignore = ["RUF012", "N802", "N803", "N806", "N818"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["T20", "B", "E501"]
+"tests/**" = ["T20", "B", "E501", "SIM105", "SIM113", "RUF007", "RUF043"]
 "src/frag_tax/cli/**" = ["T20", "B008"]
 
 [tool.mypy]
@@ -59,7 +59,12 @@ files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["torch.*", "transformers.*", "peft.*", "accelerate.*", "datasets.*", "sortedcontainers.*", "scipy.*", "matplotlib.*", "hypothesis.*"]
+module = ["torch", "torch.*", "transformers", "transformers.*", "peft", "peft.*", "accelerate.*", "datasets.*"]
+ignore_missing_imports = true
+follow_imports = "skip"  # same result with or without the heavy GPU extras installed
+
+[[tool.mypy.overrides]]
+module = ["sortedcontainers.*", "scipy.*", "matplotlib.*", "hypothesis.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

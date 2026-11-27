@@ -58,7 +58,9 @@ def run_script(policy: AllocatorPolicy, ops: list[tuple[str, int, int]], check: 
 
 
 @given(conf=CONFS, cap=CAPACITY, ops=scripts())
-def test_native_invariants_and_no_overlap(conf: str, cap: int | None, ops: list[tuple[str, int, int]]) -> None:
+def test_native_invariants_and_no_overlap(
+    conf: str, cap: int | None, ops: list[tuple[str, int, int]]
+) -> None:
     sim = NativeAllocator(conf, DeviceModel(capacity_bytes=cap))
     live: list[int] = []
     for kind, a, b in ops:
@@ -91,7 +93,9 @@ def test_native_deterministic(conf: str, ops: list[tuple[str, int, int]]) -> Non
 
 
 @given(conf=CONFS, ops=scripts())
-def test_native_returns_to_zero_after_free_all_and_empty_cache(conf: str, ops: list[tuple[str, int, int]]) -> None:
+def test_native_returns_to_zero_after_free_all_and_empty_cache(
+    conf: str, ops: list[tuple[str, int, int]]
+) -> None:
     sim = NativeAllocator(conf)
     run_script(sim, ops)
     sim.empty_cache(0)

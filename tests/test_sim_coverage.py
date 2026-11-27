@@ -69,13 +69,23 @@ def test_validate_with_smaller_capacity_hits_the_alloc_oom_path() -> None:
     b.free("a")
     b.free("b")
     tr = record_with_native(b.build(), "")
-    res = replay(tr, NativeAllocator("", DeviceModel(capacity_bytes=40 * MiB)), ReplayOptions(validate=True, on_oom="skip"))
+    res = replay(
+        tr,
+        NativeAllocator("", DeviceModel(capacity_bytes=40 * MiB)),
+        ReplayOptions(validate=True, on_oom="skip"),
+    )
     assert res.n_oom == 1 and res.mismatch is not None
 
 
 def test_expandable_blocks_skipped_when_expandable_is_turned_off() -> None:
-    exp = InitialSegment(0x1000_0000, 40 * MiB, 0, True, True, (InitialBlock(10 * MiB, 0, "inactive"),
-                                                               InitialBlock(30 * MiB, 0, "inactive")))
+    exp = InitialSegment(
+        0x1000_0000,
+        40 * MiB,
+        0,
+        True,
+        True,
+        (InitialBlock(10 * MiB, 0, "inactive"), InitialBlock(30 * MiB, 0, "inactive")),
+    )
     plain = InitialSegment(0x9000_0000, 12 * MiB, 0, True, False, (InitialBlock(12 * MiB, 0, "inactive"),))
     a = NativeAllocator("")  # expandable_segments off, but the state contains expandable blocks
     a.load_initial_state([exp, plain])

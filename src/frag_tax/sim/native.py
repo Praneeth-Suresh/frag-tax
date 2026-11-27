@@ -172,9 +172,7 @@ class NativeAllocator(AllocatorPolicy):
 
     online = True
 
-    def __init__(
-        self, conf: AllocConf | str | None = None, device: DeviceModel | None = None
-    ) -> None:
+    def __init__(self, conf: AllocConf | str | None = None, device: DeviceModel | None = None) -> None:
         super().__init__(device)
         self.conf = parse_alloc_conf(conf) if not isinstance(conf, AllocConf) else conf
         self.small = _Pool(True)
@@ -196,9 +194,7 @@ class NativeAllocator(AllocatorPolicy):
         frac = self.conf.per_process_memory_fraction
         total = self.device.total
         # src: c10/cuda/CUDACachingAllocator.cpp:2689-2712 setMemoryFraction (allowed_memory_maximum)
-        self.allowed_max: int | None = (
-            int(frac * total) if frac is not None and total is not None else None
-        )
+        self.allowed_max: int | None = int(frac * total) if frac is not None and total is not None else None
 
     # -- small helpers --------------------------------------------------------------------
     def _bump(self, kind: str, small: bool, delta: int) -> None:
@@ -210,9 +206,7 @@ class NativeAllocator(AllocatorPolicy):
     def _emit(self, kind: EventKind, addr: int, size: int, stream: int, base: int | None = None) -> None:
         self.sim_events.append(SimEvent(kind, addr, size, stream, addr if base is None else base))
 
-    def _new_block(
-        self, stream: int, size: int, pool: _Pool | None, addr: int
-    ) -> _Block:
+    def _new_block(self, stream: int, size: int, pool: _Pool | None, addr: int) -> _Block:
         b = _Block(stream, size, pool, addr)
         self._blocks.add(b)
         return b
@@ -363,9 +357,7 @@ class NativeAllocator(AllocatorPolicy):
         # src: c10/cuda/CUDACachingAllocator.cpp:3915-3922 oversize rules
         if p.size < self.conf.max_split_size and it.size >= self.conf.max_split_size:
             return False
-        if p.size >= self.conf.max_split_size and (
-            it.size >= p.size + self.conf.max_non_split_rounding_size
-        ):
+        if p.size >= self.conf.max_split_size and (it.size >= p.size + self.conf.max_non_split_rounding_size):
             return False
         p.block = it
         pool.erase(it)
@@ -453,10 +445,11 @@ class NativeAllocator(AllocatorPolicy):
         unm = pool.unmapped
         idx = unm.bisect_key_left((stream, 0))
         while idx < len(unm) and unm[idx].stream == stream:
-            c = unm[idx]
+            c: _Block = unm[idx]
             # a free segment may sit right before the lowest unmapped address
-            if allocatable(c.prev):
-                c = c.prev  # type: ignore[assignment]
+            before = c.prev
+            if before is not None and allocatable(before):
+                c = before
             if has_available_address_space(c):
                 return c
             idx += 1
@@ -513,13 +506,16 @@ class NativeAllocator(AllocatorPolicy):
         self.total_allocated += mapped_size
         self._bump("reserved", pool.is_small, mapped_size)
         self.num_device_alloc += 1
-        self._emit(EventKind.SEGMENT_MAP, to_map.addr, mapped_size, to_map.stream,
-                   to_map.seg.base if to_map.seg else None)
+        self._emit(
+            EventKind.SEGMENT_MAP,
+            to_map.addr,
+            mapped_size,
+            to_map.stream,
+            to_map.seg.base if to_map.seg else None,
+        )
         return True
 
-    def _try_allocate_expandable_block(
-        self, stream: int, pool: _Pool, size: int
-    ) -> _Block | None:
+    def _try_allocate_expandable_block(self, stream: int, pool: _Pool, size: int) -> _Block | None:
         # src: c10/cuda/CUDACachingAllocator.cpp:3625-3662 try_allocate_expandable_block
         cand = self._find_expandable_block(stream, pool, size)
         if cand is None:
@@ -862,9 +858,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def layout(self) -> list[tuple[bool, int, bool, list[tuple[int, int, str]]]]:
         """Address-free layout ``(is_large, stream, expandable, blocks)`` for equality checks."""
-        return [
-            (s["is_large"], s["stream"], s["is_expandable"], s["blocks"]) for s in self.segments()
-        ]
+        return [(s["is_large"], s["stream"], s["is_expandable"], s["blocks"]) for s in self.segments()]
 
     def iter_blocks(self) -> Iterator[tuple[int, int, bool]]:
         """Yield ``(addr, size, allocated)`` for every mapped block (for overlap checks)."""

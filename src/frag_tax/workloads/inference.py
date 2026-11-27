@@ -69,7 +69,10 @@ def run(cfg: InferenceConfig, recorder: Recorder | None = None) -> RunSummary:
             for i, n in enumerate(batch):  # left padding
                 mask[i, width - n :] = 1
             out = model.generate(
-                input_ids=ids, attention_mask=mask, max_new_tokens=new_tokens, do_sample=False,
+                input_ids=ids,
+                attention_mask=mask,
+                max_new_tokens=new_tokens,
+                do_sample=False,
                 pad_token_id=0,
             )
             produced += int(out.shape[1] - width) * len(batch)

@@ -14,8 +14,11 @@ import yaml
 
 from frag_tax.units import GiB, KiB, MiB, fmt_bytes
 
-app = typer.Typer(help="Measure GPU memory lost to allocator fragmentation.", no_args_is_help=True,
-                  add_completion=False)
+app = typer.Typer(
+    help="Measure GPU memory lost to allocator fragmentation.",
+    no_args_is_help=True,
+    add_completion=False,
+)
 log = logging.getLogger("ftax")
 
 _UNITS = {"": 1, "B": 1, "KIB": KiB, "MIB": MiB, "GIB": GiB, "K": KiB, "M": MiB, "G": GiB}
@@ -31,8 +34,10 @@ def parse_bytes(text: str) -> int:
 
 @app.callback()
 def _main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
-    logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING,
-                        format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.WARNING,
+        format="%(asctime)s %(name)s %(levelname)s %(message)s",
+    )
 
 
 def _device(capacity: str | None) -> Any:
@@ -63,14 +68,18 @@ def validate(
     if res.mismatch:
         typer.echo(res.mismatch.render())
         raise typer.Exit(1)
-    typer.echo(f"OK: {res.n_events} events replayed; outputs and {res.checkpoints_checked} "
-               f"checkpoints match. Peak reserved {fmt_bytes(res.peak_reserved)}.")
+    typer.echo(
+        f"OK: {res.n_events} events replayed; outputs and {res.checkpoints_checked} "
+        f"checkpoints match. Peak reserved {fmt_bytes(res.peak_reserved)}."
+    )
 
 
 @app.command()
 def replay(
     trace: Annotated[Path, typer.Argument()],
-    policy: Annotated[list[str] | None, typer.Option("--policy", "-p", help="repeatable; name[@conf]")] = None,
+    policy: Annotated[
+        list[str] | None, typer.Option("--policy", "-p", help="repeatable; name[@conf]")
+    ] = None,
     capacity: Annotated[str | None, typer.Option()] = None,
     out: Annotated[Path | None, typer.Option(help="write a CSV of results")] = None,
 ) -> None:
@@ -79,12 +88,15 @@ def replay(
     from frag_tax.trace.io import read_trace
 
     tr = read_trace(trace)
-    an = analyze_trace(tr, trace.name, list(policy or DEFAULT_POLICIES), device=_device(capacity),
-                       use_solver=False)
+    an = analyze_trace(
+        tr, trace.name, list(policy or DEFAULT_POLICIES), device=_device(capacity), use_solver=False
+    )
     typer.echo(f"{'policy':48} {'online':6} {'peak reserved':>14} {'overhead':>9} OOMs")
     for r in an.rows:
-        typer.echo(f"{r['policy']:48} {str(r['online']):6} {fmt_bytes(r['peak_reserved']):>14} "
-                   f"{r['overhead_pct']:8.1f}% {r['n_oom']}")
+        typer.echo(
+            f"{r['policy']:48} {r['online']!s:6} {fmt_bytes(r['peak_reserved']):>14} "
+            f"{r['overhead_pct']:8.1f}% {r['n_oom']}"
+        )
     if out:
         import csv
 
@@ -119,10 +131,14 @@ def compare(
 
     typer.echo(f"{'trace':36} {'LB':>12} {'best packing':>14} {'PyTorch':>12} {'overhead':>9}")
     for t in traces:
-        an = analyze_trace(read_trace(t), t.name, ["pytorch_native"], device=_device(capacity), use_solver=False)
+        an = analyze_trace(
+            read_trace(t), t.name, ["pytorch_native"], device=_device(capacity), use_solver=False
+        )
         r = an.rows[0]
-        typer.echo(f"{t.name:36} {fmt_bytes(an.bounds.headline):>12} {fmt_bytes(an.bounds.best_found):>14} "
-                   f"{fmt_bytes(r['peak_reserved']):>12} {r['overhead_pct']:8.1f}%")
+        typer.echo(
+            f"{t.name:36} {fmt_bytes(an.bounds.headline):>12} {fmt_bytes(an.bounds.best_found):>14} "
+            f"{fmt_bytes(r['peak_reserved']):>12} {r['overhead_pct']:8.1f}%"
+        )
 
 
 @app.command()
@@ -144,8 +160,14 @@ def report(
         dirs += manifest_trace_dirs(load_manifest(sweep))
     if not dirs:
         raise typer.BadParameter("give at least one trace or --sweep")
-    run_pipeline(dirs, out, tuple(policy or DEFAULT_POLICIES), device=_device(capacity),
-                 use_solver=not no_solver, make_plots=not no_plots)
+    run_pipeline(
+        dirs,
+        out,
+        tuple(policy or DEFAULT_POLICIES),
+        device=_device(capacity),
+        use_solver=not no_solver,
+        make_plots=not no_plots,
+    )
     typer.echo(f"wrote {out}/report.md, results.csv, results.parquet")
 
 
@@ -170,9 +192,16 @@ def convert(
         init = {"segments": []}
     else:
         raise typer.BadParameter("pass --initial (state when recording started) or --assume-empty-initial")
-    tr = snapshots_to_trace(init, final, device=device, max_entries=max_entries,
-                            meta={"source": str(snapshot), "alloc_conf": final.get("allocator_settings", {})
-                                  .get("PYTORCH_CUDA_ALLOC_CONF", "")})
+    tr = snapshots_to_trace(
+        init,
+        final,
+        device=device,
+        max_entries=max_entries,
+        meta={
+            "source": str(snapshot),
+            "alloc_conf": final.get("allocator_settings", {}).get("PYTORCH_CUDA_ALLOC_CONF", ""),
+        },
+    )
     write_trace(tr, out)
     typer.echo(f"wrote {out} ({len(tr.events)} events, {len(tr.initial)} initial segments)")
 
@@ -192,7 +221,7 @@ def synth(
 
     if kind not in synthetic.KINDS:
         raise typer.BadParameter(f"kind must be one of {synthetic.KINDS}")
-    tr = synthetic.make(kind, seed)  # type: ignore[arg-type]
+    tr = synthetic.make(kind, seed)
     if recorded:
         tr = record_with_native(tr, alloc_conf, checkpoint_every=500)
         tr.meta.update({"workload": f"synthetic_{kind}", "synthetic": True, "seed": seed})
@@ -217,8 +246,9 @@ def submit(
     if workload not in WORKLOADS:
         raise typer.BadParameter(f"workload must be one of {WORKLOADS}")
     if sweep:
-        spec = SweepSpec.model_validate({**yaml.safe_load(sweep.read_text()), "base": str(config),
-                                         "workload": workload})
+        spec = SweepSpec.model_validate(
+            {**yaml.safe_load(sweep.read_text()), "base": str(config), "workload": workload}
+        )
         manifest = submit_sweep(spec, out, dry_run=dry_run)
         for e in manifest["entries"]:
             typer.echo(f"# ---- {e['run_id']} ({e['overrides']})")
@@ -240,8 +270,13 @@ def submit(
     if dry_run:
         typer.echo(script, nl=False)
         return
-    entry = {"out_dir": str(run_dir), "config_path": cfg_path, "script_path": str(run_dir / "job.sbatch"),
-             "config": json.loads(cfg.model_dump_json()), "run_id": run_dir.name}
+    entry = {
+        "out_dir": str(run_dir),
+        "config_path": cfg_path,
+        "script_path": str(run_dir / "job.sbatch"),
+        "config": json.loads(cfg.model_dump_json()),
+        "run_id": run_dir.name,
+    }
     write_entry(entry, cfg)
     typer.echo(f"submitted job {run_sbatch(entry['script_path'])}")
 

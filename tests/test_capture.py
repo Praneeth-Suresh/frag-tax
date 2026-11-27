@@ -36,7 +36,11 @@ def drive(ft: FakeTorch, rec: TraceRecorder | None, steps: int = 6) -> None:
 @pytest.mark.parametrize("conf", ["", "expandable_segments:True", "max_split_size_mb:40"])
 def test_recorded_trace_replays_with_no_mismatch_including_initial_state(conf: str, tmp_path: Path) -> None:
     ft = FakeTorch(conf)
-    pre = [ft.malloc(5 * MiB), ft.malloc(100), ft.malloc(30 * MiB, 1)]  # live before recording starts
+    pre = [
+        ft.malloc(5 * MiB),
+        ft.malloc(100),
+        ft.malloc(30 * MiB, 1),
+    ]  # live before recording starts
     ft.mem.free(pre[0])
     rec = TraceRecorder(CaptureConfig(max_entries=10_000, checkpoint_every=2), ft, {"k": "v"})
     with rec:
@@ -95,7 +99,7 @@ def test_exception_inside_with_block_is_not_masked() -> None:
     ft = FakeTorch()
     orig = ft.cuda.empty_cache
     with pytest.raises(ZeroDivisionError), TraceRecorder(CaptureConfig(), ft):
-        1 / 0  # noqa: B018
+        1 / 0
     assert ft.cuda.empty_cache is orig
 
 
@@ -112,9 +116,20 @@ def test_metadata_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WORLD_SIZE", "4")
     monkeypatch.setenv("RANK", "2")
     m = collect_metadata(FakeTorch(), {"a": 1})
-    for key in ("torch_version", "torch_git_version", "cuda_version", "driver_version", "gpu_name",
-                "gpu_total_memory", "PYTORCH_CUDA_ALLOC_CONF", "world_size", "rank", "workload_config",
-                "repo_git_sha", "timestamp_utc"):
+    for key in (
+        "torch_version",
+        "torch_git_version",
+        "cuda_version",
+        "driver_version",
+        "gpu_name",
+        "gpu_total_memory",
+        "PYTORCH_CUDA_ALLOC_CONF",
+        "world_size",
+        "rank",
+        "workload_config",
+        "repo_git_sha",
+        "timestamp_utc",
+    ):
         assert key in m
     assert m["world_size"] == 4 and m["rank"] == 2 and m["alloc_conf"] == "expandable_segments:True"
     assert m["gpu_total_memory"] == 80 * 2**30 and m["torch_git_version"] == "deadbeef"
@@ -124,7 +139,7 @@ def test_metadata_fields(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_metadata_without_cuda() -> None:
     ft = FakeTorch()
-    ft.cuda.is_available = lambda: False  # type: ignore[attr-defined]
+    ft.cuda.is_available = lambda: False
     m = collect_metadata(ft)
     assert m["gpu_name"] is None and m["gpu_total_memory"] is None
 

@@ -27,7 +27,11 @@ def run_case_on_gpu(name: str) -> list[dict[str, int]]:
 
     case = by_name(name)
     dev = torch.device("cuda:0")
-    streams = {0: torch.cuda.current_stream(dev), 1: torch.cuda.Stream(dev), 2: torch.cuda.Stream(dev)}
+    streams = {
+        0: torch.cuda.current_stream(dev),
+        1: torch.cuda.Stream(dev),
+        2: torch.cuda.Stream(dev),
+    }
     tensors: dict[str, Any] = {}
     rows = []
     for op in case.ops:
@@ -44,9 +48,13 @@ def run_case_on_gpu(name: str) -> list[dict[str, int]]:
         elif kind == "empty_cache":
             torch.cuda.empty_cache()
         st = torch.cuda.memory_stats(dev)
-        rows.append({"reserved": st["reserved_bytes.all.current"],
-                     "allocated": st["allocated_bytes.all.current"],
-                     "active": st["active_bytes.all.current"]})
+        rows.append(
+            {
+                "reserved": st["reserved_bytes.all.current"],
+                "allocated": st["allocated_bytes.all.current"],
+                "active": st["active_bytes.all.current"],
+            }
+        )
     return rows
 
 
@@ -56,7 +64,9 @@ def compare(pred: dict[str, Any], observed: list[dict[str, int]]) -> list[str]:
     for i, (p, o) in enumerate(zip(pred["rows"], observed, strict=True)):
         for key in ("reserved", "allocated", "active"):
             if p[key] != o[key]:
-                diffs.append(f"case {pred['name']} op #{i} {p['op']}: {key} predicted {p[key]} observed {o[key]}")
+                diffs.append(
+                    f"case {pred['name']} op #{i} {p['op']}: {key} predicted {p[key]} observed {o[key]}"
+                )
     return diffs
 
 
@@ -76,11 +86,18 @@ def main(argv: list[str] | None = None) -> int:
         if pfile.name == "index.json":
             continue
         pred = json.loads(pfile.read_text())
-        env = {k: v for k, v in os.environ.items() if k not in ("PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF")}
+        env = {
+            k: v for k, v in os.environ.items() if k not in ("PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF")
+        }
         if pred["conf"]:
             env["PYTORCH_CUDA_ALLOC_CONF"] = pred["conf"]
-        proc = subprocess.run([sys.executable, "-m", "frag_tax.microbench.gpu_runner", "--child",
-                               pred["name"]], env=env, capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            [sys.executable, "-m", "frag_tax.microbench.gpu_runner", "--child", pred["name"]],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         if proc.returncode != 0:
             results[pred["name"]] = {"status": "ERROR", "stderr": proc.stderr[-2000:]}
             failed += 1

@@ -33,8 +33,15 @@ def test_prediction_set_is_complete(tmp_path: Path) -> None:
 
 
 def test_headline_numbers_are_pre_registered() -> None:
-    peaks = {n: predict_case(by_name(n))["peak_reserved"] for n in
-             ("devlog_small_then_large", "devlog_large_then_small", "devlog_expandable_16mib", "one_mib_loophole")}
+    peaks = {
+        n: predict_case(by_name(n))["peak_reserved"]
+        for n in (
+            "devlog_small_then_large",
+            "devlog_large_then_small",
+            "devlog_expandable_16mib",
+            "one_mib_loophole",
+        )
+    }
     assert peaks["devlog_small_then_large"] == 256 * MiB and peaks["devlog_large_then_small"] == 128 * MiB
     assert peaks["devlog_expandable_16mib"] == 140 * MiB and peaks["one_mib_loophole"] == 22 * MiB
 
@@ -78,7 +85,18 @@ ALLOWED = {
     "workloads": {"workloads", "config", "capture", "trace", "units"},
     "slurm": {"slurm", "config", "units"},
     "microbench": {"microbench", "sim", "units"},
-    "cli": {"cli", "analysis", "sim", "trace", "bounds", "capture", "config", "slurm", "workloads", "units"},
+    "cli": {
+        "cli",
+        "analysis",
+        "sim",
+        "trace",
+        "bounds",
+        "capture",
+        "config",
+        "slurm",
+        "workloads",
+        "units",
+    },
 }
 
 
@@ -100,7 +118,8 @@ def test_core_does_not_depend_on_torch() -> None:
         for py in (SRC / pkg).rglob("*.py"):
             tops = {m.split(".")[0] for m in imports_of(py)}
             top_level_torch = [
-                n for n in ast.parse(py.read_text()).body
+                n
+                for n in ast.parse(py.read_text()).body
                 if isinstance(n, (ast.Import, ast.ImportFrom))
                 and (getattr(n, "module", None) or "").split(".")[0] in {"torch", "transformers", "peft"}
             ]

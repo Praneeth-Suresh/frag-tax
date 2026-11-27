@@ -339,7 +339,10 @@ def replay(
     def fail(idx: int, what: str, exp: str, got: str) -> None:
         if res.mismatch is None:
             res.mismatch = Mismatch(
-                idx, what, exp, got,
+                idx,
+                what,
+                exp,
+                got,
                 val.sim_state() if val else [],
                 trace_segments(trace, idx),
             )
@@ -442,8 +445,12 @@ def replay(
             else:
                 policy.free(h, ev.t_us)
                 policy.drain_events()
-                fail(i, "simulator served an allocation that failed on the real device",
-                     f"OOM for {ev.size} B", "allocation succeeded")
+                fail(
+                    i,
+                    "simulator served an allocation that failed on the real device",
+                    f"OOM for {ev.size} B",
+                    "allocation succeeded",
+                )
             pending_out = []
         while cp_i < len(cps) and cps[cp_i].event_index <= i + 1:
             if val is not None:

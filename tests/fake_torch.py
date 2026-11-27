@@ -57,24 +57,43 @@ class FakeMemory:
             off = 0
             blocks = []
             for _o, size, state in s["blocks"]:
-                blocks.append({"address": s["addr"] + off, "size": size, "requested_size": 0,
-                               "state": state})
+                blocks.append({"address": s["addr"] + off, "size": size, "requested_size": 0, "state": state})
                 off += size
-            segs.append({"address": s["addr"], "total_size": s["total_size"], "stream": s["stream"],
-                         "segment_type": "large" if s["is_large"] else "small",
-                         "is_expandable": s["is_expandable"], "segment_pool_id": (0, 0), "blocks": blocks})
+            segs.append(
+                {
+                    "address": s["addr"],
+                    "total_size": s["total_size"],
+                    "stream": s["stream"],
+                    "segment_type": "large" if s["is_large"] else "small",
+                    "is_expandable": s["is_expandable"],
+                    "segment_pool_id": (0, 0),
+                    "blocks": blocks,
+                }
+            )
         # the real ring buffer keeps only the newest max_entries entries
         kept = self.entries[-self.max_entries :] if len(self.entries) > self.max_entries else self.entries
-        return {"segments": segs, "device_traces": [list(kept)], "allocator_settings": {
-            "PYTORCH_CUDA_ALLOC_CONF": self.sim.conf.raw}}
+        return {
+            "segments": segs,
+            "device_traces": [list(kept)],
+            "allocator_settings": {"PYTORCH_CUDA_ALLOC_CONF": self.sim.conf.raw},
+        }
 
     # -- allocator operations (what torch.empty / del / empty_cache do) ---------------------------
     def _log(self, action: str, addr: int, size: int, stream: int, **kw: Any) -> None:
         if self.recording:
             self.clock += 3
-            self.entries.append({"action": action, "addr": addr, "size": size, "stream": stream,
-                                 "time_us": self.clock, "pool_id": (0, 0),
-                                 "user_metadata": self.metadata, **kw})
+            self.entries.append(
+                {
+                    "action": action,
+                    "addr": addr,
+                    "size": size,
+                    "stream": stream,
+                    "time_us": self.clock,
+                    "pool_id": (0, 0),
+                    "user_metadata": self.metadata,
+                    **kw,
+                }
+            )
 
     def _flush_sim(self, was_pending: list[int]) -> None:
         done = [h for h in was_pending if h not in self.sim.pending_handles()]

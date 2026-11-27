@@ -9,7 +9,13 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from frag_tax.analysis.pipeline import DEFAULT_POLICIES, analyze_trace, collect_traces, compute_bounds, run_pipeline
+from frag_tax.analysis.pipeline import (
+    DEFAULT_POLICIES,
+    analyze_trace,
+    collect_traces,
+    compute_bounds,
+    run_pipeline,
+)
 from frag_tax.analysis.report import render_report
 from frag_tax.cli.main import app, parse_bytes
 from frag_tax.sim.config import DeviceModel
@@ -31,7 +37,9 @@ def small(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_parse_bytes() -> None:
-    assert parse_bytes("80GiB") == 80 * GiB and parse_bytes("512M") == 512 * MiB and parse_bytes("1024") == 1024
+    assert (
+        parse_bytes("80GiB") == 80 * GiB and parse_bytes("512M") == 512 * MiB and parse_bytes("1024") == 1024
+    )
     assert parse_bytes("1.5G") == int(1.5 * GiB)
     import typer
 
@@ -51,7 +59,13 @@ def test_bounds_and_analysis(small: Path) -> None:
     assert native["online"] is True and off["online"] is False
     assert native["overhead_bytes"] == native["peak_reserved"] - native["lb_headline"]
     assert native["peak_reserved"] >= native["lb_headline"]
-    capped = analyze_trace(tr, "small", ["pytorch_native"], device=DeviceModel(capacity_bytes=64 * MiB), use_solver=False)
+    capped = analyze_trace(
+        tr,
+        "small",
+        ["pytorch_native"],
+        device=DeviceModel(capacity_bytes=64 * MiB),
+        use_solver=False,
+    )
     assert capped.rows[0]["n_oom"] >= 1 and capped.rows[0]["first_oom_event"] is not None
 
 
@@ -80,7 +94,17 @@ def test_cli_validate_ok_and_failure(tmp_path: Path) -> None:
     bad = write_trace(tr, tmp_path / "bad.ftrace", validate=False)
     r = runner.invoke(app, ["validate", str(bad)])
     assert r.exit_code == 1 and "first mismatch at event" in r.output
-    r = runner.invoke(app, ["validate", str(EXAMPLE), "--alloc-conf", "expandable_segments:True", "--capacity", "80GiB"])
+    r = runner.invoke(
+        app,
+        [
+            "validate",
+            str(EXAMPLE),
+            "--alloc-conf",
+            "expandable_segments:True",
+            "--capacity",
+            "80GiB",
+        ],
+    )
     assert r.exit_code == 1  # recorded with the default allocator: a different config must disagree
 
 
@@ -110,8 +134,16 @@ def test_collect_traces_and_empty_report(tmp_path: Path, small: Path) -> None:
 
 def test_pipeline_policy_list_has_all_families() -> None:
     names = " ".join(DEFAULT_POLICIES)
-    for fam in ("expandable_segments", "max_split_size_mb", "roundup_power2_divisions", "bestfit_global",
-                "size_classes", "buddy", "learned", "offline_packer"):
+    for fam in (
+        "expandable_segments",
+        "max_split_size_mb",
+        "roundup_power2_divisions",
+        "bestfit_global",
+        "size_classes",
+        "buddy",
+        "learned",
+        "offline_packer",
+    ):
         assert fam in names
 
 
@@ -138,14 +170,19 @@ def test_cli_synth_and_convert(tmp_path: Path) -> None:
     r = runner.invoke(app, ["convert", str(sp), "--initial", str(ip), "--out", str(dst)])
     assert r.exit_code == 0, r.output
     assert len(read_trace(dst).events) >= 4
-    r = runner.invoke(app, ["convert", str(sp), "--assume-empty-initial", "--out", str(tmp_path / "c2.ftrace")])
+    r = runner.invoke(
+        app, ["convert", str(sp), "--assume-empty-initial", "--out", str(tmp_path / "c2.ftrace")]
+    )
     assert r.exit_code == 0
     assert runner.invoke(app, ["convert", str(sp), "--out", str(tmp_path / "c3")]).exit_code != 0
 
 
 def test_cli_capture_smoke(tmp_path: Path) -> None:
     pytest.importorskip("transformers")
-    r = runner.invoke(app, ["capture", "inference", "--config", str(ROOT / "configs" / "inference.yaml"), "--smoke"])
+    r = runner.invoke(
+        app,
+        ["capture", "inference", "--config", str(ROOT / "configs" / "inference.yaml"), "--smoke"],
+    )
     assert r.exit_code == 0
 
 

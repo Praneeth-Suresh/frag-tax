@@ -90,7 +90,11 @@ def test_expandable_pins_splits_while_blocks_live() -> None:
     sim.free(ts[0])
     sim.free(ts[2])  # keep #1 and #3 alive
     assert [b[1] for b in _blocks(sim)] == [
-        "inactive", "active_allocated", "inactive", "active_allocated", "inactive"
+        "inactive",
+        "active_allocated",
+        "inactive",
+        "active_allocated",
+        "inactive",
     ]
     big = _alloc(sim, 1, 32)  # the largest free block is only 16M (+16M tail): segment must grow
     assert _reserved_mib(sim) > 80

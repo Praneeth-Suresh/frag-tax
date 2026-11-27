@@ -62,7 +62,9 @@ class Instance:
         for seg in trace.initial:
             addr = seg.address
             for b in seg.blocks:
-                if b.state == "active_allocated" or (b.state == "active_pending_free" and free_at == "completed"):
+                if b.state == "active_allocated" or (
+                    b.state == "active_pending_free" and free_at == "completed"
+                ):
                     open_[addr] = (-1, fn(b.requested_size or b.size), seg.stream)
                 addr += b.size
         has_completed = trace.has_free_completed
@@ -71,10 +73,11 @@ class Instance:
                 continue
             if e.kind is EventKind.ALLOC:
                 open_[e.addr] = (i, fn(e.size), e.stream)
-            elif e.kind is end_kind or (not has_completed and e.kind is EventKind.FREE_REQUESTED):
-                if e.addr in open_:
-                    s, sz, st = open_.pop(e.addr)
-                    items.append(Item(s, i, sz, st))
+            elif (
+                e.kind is end_kind or (not has_completed and e.kind is EventKind.FREE_REQUESTED)
+            ) and e.addr in open_:
+                s, sz, st = open_.pop(e.addr)
+                items.append(Item(s, i, sz, st))
         horizon = len(trace.events)
         items.extend(Item(s, horizon, sz, st) for s, sz, st in open_.values())
         return cls(tuple(sorted(items, key=lambda it: (it.start, it.end, it.size))), horizon)

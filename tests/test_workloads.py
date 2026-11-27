@@ -25,7 +25,12 @@ CONFIGS = Path(__file__).resolve().parent.parent / "configs"
 
 
 def test_example_configs_validate_and_use_no_extra_keys() -> None:
-    kinds = {"hf_train": HFTrainConfig, "fsdp": FSDPConfig, "inference": InferenceConfig, "lora_swap": LoraSwapConfig}
+    kinds = {
+        "hf_train": HFTrainConfig,
+        "fsdp": FSDPConfig,
+        "inference": InferenceConfig,
+        "lora_swap": LoraSwapConfig,
+    }
     for name, cls in kinds.items():
         cfg = parse_config(yaml.safe_load((CONFIGS / f"{name}.yaml").read_text()))
         assert isinstance(cfg, cls)
@@ -39,7 +44,9 @@ def test_length_distributions() -> None:
     assert 40 <= s[len(s) // 2] <= 100 and s[-20] > 4 * s[len(s) // 2]  # long tail
     rep = sample_lengths(LengthDist(kind="replay", min_len=1, max_len=100, replay_lengths=[5, 500, 7]), 6, 0)
     assert rep == [5, 100, 7, 5, 100, 7]
-    assert sample_lengths(LengthDist(kind="uniform"), 10, 3) == sample_lengths(LengthDist(kind="uniform"), 10, 3)
+    assert sample_lengths(LengthDist(kind="uniform"), 10, 3) == sample_lengths(
+        LengthDist(kind="uniform"), 10, 3
+    )
 
 
 def test_replay_from_file(tmp_path: Path) -> None:
@@ -108,12 +115,21 @@ def test_hf_train_gradient_checkpointing_option(tmp_path: Path) -> None:
 
 def test_inference_smoke_all_distributions(tmp_path: Path) -> None:
     for kind in ("uniform", "longtail"):
-        cfg = smoke_cfg("inference", tmp_path / kind, lengths={"kind": kind, "min_len": 8, "max_len": 48}, batch_size=2)
+        cfg = smoke_cfg(
+            "inference",
+            tmp_path / kind,
+            lengths={"kind": kind, "min_len": 8, "max_len": 48},
+            batch_size=2,
+        )
         rec = NullRecorder()
         s = inference.run(cfg, rec)
         assert s.extra["generated_tokens"] > 0 and rec.steps_seen == [0, 1, 2]
-    cfg = smoke_cfg("inference", tmp_path / "rep", lengths={"kind": "replay", "replay_lengths": [9, 30, 11],
-                                                           "min_len": 8, "max_len": 48}, batch_size=2)
+    cfg = smoke_cfg(
+        "inference",
+        tmp_path / "rep",
+        lengths={"kind": "replay", "replay_lengths": [9, 30, 11], "min_len": 8, "max_len": 48},
+        batch_size=2,
+    )
     assert inference.run(cfg, NullRecorder()).extra["min_len"] >= 8
 
 
@@ -132,8 +148,21 @@ def test_fsdp_smoke_world_size_one(tmp_path: Path) -> None:
 
 def test_entry_point_and_dispatch(tmp_path: Path) -> None:
     out = tmp_path / "ep"
-    rc = main(["--config", str(CONFIGS / "inference.yaml"), "--smoke", "--set", "run.steps=2",
-               "--set", f"run.out_dir={out}", "--set", "batch_size=2", "--set", "lengths.max_len=40"])
+    rc = main(
+        [
+            "--config",
+            str(CONFIGS / "inference.yaml"),
+            "--smoke",
+            "--set",
+            "run.steps=2",
+            "--set",
+            f"run.out_dir={out}",
+            "--set",
+            "batch_size=2",
+            "--set",
+            "lengths.max_len=40",
+        ]
+    )
     assert rc == 0 and (out / "trace_rank0.ftrace" / "events.parquet").exists()
     cfg = smoke_cfg("lora_swap", tmp_path, n_adapters=2)
     assert run_workload(cfg).workload == "lora_swap"

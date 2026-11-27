@@ -4,21 +4,22 @@ line style / hatch, and heatmaps use a perceptually uniform, monotone-luminance 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-from frag_tax.analysis.pipeline import TraceAnalysis  # noqa: E402
-from frag_tax.units import GiB  # noqa: E402
+from frag_tax.analysis.pipeline import TraceAnalysis
+from frag_tax.units import GiB
 
 OKABE_ITO = ["#000000", "#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"]
 LINESTYLES = ["-", "--", "-.", ":", (0, (5, 1)), (0, (3, 1, 1, 1)), (0, (1, 1)), (0, (7, 2))]
 HATCHES = ["", "//", "\\\\", "xx", "..", "++", "oo", "--"]
 
 
-def _style(i: int) -> dict[str, object]:
+def _style(i: int) -> dict[str, Any]:
     return {"color": OKABE_ITO[i % 8], "linestyle": LINESTYLES[i % 8]}
 
 
@@ -30,7 +31,8 @@ def plot_timeline(a: TraceAnalysis, path: Path, policies: list[str] | None = Non
         r = a.results[name]
         ax.plot(list(r.event_index), [x / GiB for x in r.reserved], label=name, lw=1.4, **_style(i))
     if a.load_timeline:
-        xs, ys = [], []
+        xs: list[int] = []
+        ys: list[float] = []
         for t, load in a.load_timeline:
             xs += [t, t]
             ys += [(ys[-1] if ys else 0), load / GiB]
@@ -55,8 +57,16 @@ def plot_overhead(analyses: list[TraceAnalysis], path: Path) -> Path:
     for pi, pol in enumerate(policies):
         ys = [next(r["overhead_pct"] for r in a.rows if r["policy"] == pol) for a in analyses]
         xs = [i + pi * width for i in range(len(analyses))]
-        ax.bar(xs, ys, width, label=pol, color=OKABE_ITO[pi % 8], hatch=HATCHES[pi % 8],
-               edgecolor="black", linewidth=0.5)
+        ax.bar(
+            xs,
+            ys,
+            width,
+            label=pol,
+            color=OKABE_ITO[pi % 8],
+            hatch=HATCHES[pi % 8],
+            edgecolor="black",
+            linewidth=0.5,
+        )
     ax.set_xticks([i + 0.4 - width / 2 for i in range(len(analyses))])
     ax.set_xticklabels([a.name for a in analyses], rotation=20, ha="right", fontsize=8)
     ax.set_ylabel("(peak reserved - lower bound) / lower bound  [%]")

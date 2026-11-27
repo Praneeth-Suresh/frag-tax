@@ -40,8 +40,12 @@ def run(cfg: LoraSwapConfig, recorder: Recorder | None = None) -> RunSummary:
         ranks = [min(r, 4) for r in ranks]
 
     def lora(i: int) -> LoraConfig:
-        return LoraConfig(r=ranks[i], lora_alpha=2 * ranks[i], target_modules=["q_proj", "v_proj"],
-                          lora_dropout=0.0)
+        return LoraConfig(
+            r=ranks[i],
+            lora_alpha=2 * ranks[i],
+            target_modules=["q_proj", "v_proj"],
+            lora_dropout=0.0,
+        )
 
     model = get_peft_model(base, lora(0), adapter_name="adapter0")
     loaded = ["adapter0"]

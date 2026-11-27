@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -17,23 +18,48 @@ from frag_tax.cli.main import app
 from frag_tax.config.workloads import WORKLOADS, load_config, parse_config
 from frag_tax.slurm import sweep as sweep_mod
 from frag_tax.slurm.render import job_kind, render_sbatch
-from frag_tax.slurm.sweep import SweepSpec, expand_sweep, load_manifest, manifest_trace_dirs, submit_sweep
+from frag_tax.slurm.sweep import (
+    SweepSpec,
+    expand_sweep,
+    load_manifest,
+    manifest_trace_dirs,
+    submit_sweep,
+)
 
 GOLDEN = Path(__file__).parent / "data" / "golden"
 CONFIGS = Path(__file__).resolve().parent.parent / "configs"
-SHELLCHECK = shutil.which("shellcheck") or str(Path(__file__).resolve().parent.parent / ".venv/bin/shellcheck")
+SHELLCHECK = shutil.which("shellcheck") or str(
+    Path(__file__).resolve().parent.parent / ".venv/bin/shellcheck"
+)
 
-SITE = {"account": "proj-123", "partition": "gpu", "qos": "normal", "gpu_type": "a100", "mem_gb": 128,
-        "constraint": "ib", "modules": ["cuda/12.4", "python/3.11"], "venv": "/opt/venvs/ftax",
-        "setup_commands": ["export HF_HOME=/scratch/hf"], "extra_sbatch": ["#SBATCH --exclusive"]}
+SITE = {
+    "account": "proj-123",
+    "partition": "gpu",
+    "qos": "normal",
+    "gpu_type": "a100",
+    "mem_gb": 128,
+    "constraint": "ib",
+    "modules": ["cuda/12.4", "python/3.11"],
+    "venv": "/opt/venvs/ftax",
+    "setup_commands": ["export HF_HOME=/scratch/hf"],
+    "extra_sbatch": ["#SBATCH --exclusive"],
+}
 
-CASES = {
-    "hf_train_single_gpu": ("hf_train", {"slurm": {**SITE, "job_name": "ftax-hf", "time": "01:30:00"},
-                                         "alloc": {"conf": "expandable_segments:True"}}),
+CASES: dict[str, tuple[str, dict[str, Any]]] = {
+    "hf_train_single_gpu": (
+        "hf_train",
+        {
+            "slurm": {**SITE, "job_name": "ftax-hf", "time": "01:30:00"},
+            "alloc": {"conf": "expandable_segments:True"},
+        },
+    ),
     "inference_minimal": ("inference", {"slurm": {"job_name": "ftax-inf"}}),
     "lora_single_gpu": ("lora_swap", {"slurm": {**SITE, "gpu_type": None}}),
     "fsdp_multi_gpu": ("fsdp", {"slurm": {**SITE, "gpus_per_node": 4, "job_name": "ftax-fsdp"}}),
-    "fsdp_multi_node": ("fsdp", {"slurm": {**SITE, "nodes": 2, "gpus_per_node": 8, "rdzv_port": 29555}}),
+    "fsdp_multi_node": (
+        "fsdp",
+        {"slurm": {**SITE, "nodes": 2, "gpus_per_node": 8, "rdzv_port": 29555}},
+    ),
 }
 
 
@@ -64,9 +90,23 @@ def test_shellcheck(case: str, tmp_path: Path) -> None:
 
 
 def test_job_kinds_and_nothing_cluster_specific_by_default() -> None:
-    kinds = {c: job_kind(parse_config({**yaml.safe_load((CONFIGS / f"{CASES[c][0]}.yaml").read_text()), **{
-        k: {**yaml.safe_load((CONFIGS / f"{CASES[c][0]}.yaml").read_text()).get(k, {}), **v} for k, v in CASES[c][1].items()}}))
-        for c in CASES}
+    kinds = {
+        c: job_kind(
+            parse_config(
+                {
+                    **yaml.safe_load((CONFIGS / f"{CASES[c][0]}.yaml").read_text()),
+                    **{
+                        k: {
+                            **yaml.safe_load((CONFIGS / f"{CASES[c][0]}.yaml").read_text()).get(k, {}),
+                            **v,
+                        }
+                        for k, v in CASES[c][1].items()
+                    },
+                }
+            )
+        )
+        for c in CASES
+    }
     assert kinds["hf_train_single_gpu"] == "single_gpu" and kinds["fsdp_multi_gpu"] == "multi_gpu"
     assert kinds["fsdp_multi_node"] == "multi_node"
     minimal = render("inference_minimal")
@@ -78,8 +118,15 @@ def test_job_kinds_and_nothing_cluster_specific_by_default() -> None:
 
 @pytest.mark.parametrize(
     "bad",
-    [{"job_name": "x; rm -rf /"}, {"account": "$(whoami)"}, {"time": "soon"}, {"modules": ["a b"]},
-     {"extra_sbatch": ["rm -rf /"]}, {"gpu_type": "a100\nfoo"}, {"nodes": 0}],
+    [
+        {"job_name": "x; rm -rf /"},
+        {"account": "$(whoami)"},
+        {"time": "soon"},
+        {"modules": ["a b"]},
+        {"extra_sbatch": ["rm -rf /"]},
+        {"gpu_type": "a100\nfoo"},
+        {"nodes": 0},
+    ],
 )
 def test_slurm_settings_reject_injection(bad: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
@@ -101,39 +148,67 @@ def test_paths_with_spaces_are_quoted() -> None:
 
 @pytest.mark.parametrize("workload", WORKLOADS)
 def test_cli_dry_run_for_every_workload(workload: str) -> None:
-    res = CliRunner().invoke(app, ["submit", workload, "--config", str(CONFIGS / f"{workload}.yaml"), "--dry-run"])
+    res = CliRunner().invoke(
+        app, ["submit", workload, "--config", str(CONFIGS / f"{workload}.yaml"), "--dry-run"]
+    )
     assert res.exit_code == 0, res.output
     assert res.output.startswith("#!/usr/bin/env bash") and "frag_tax.workloads.run" in res.output
 
 
 def write_sweep(tmp_path: Path) -> Path:
-    spec = {"name": "alloc-x-batch", "grid": {"alloc.conf": ["", "expandable_segments:True"], "batch_size": [2, 4]}}
+    spec = {
+        "name": "alloc-x-batch",
+        "grid": {"alloc.conf": ["", "expandable_segments:True"], "batch_size": [2, 4]},
+    }
     p = tmp_path / "sweep.yaml"
     p.write_text(yaml.safe_dump(spec))
     return p
 
 
-def test_sweep_expands_the_cartesian_product_and_dry_run_prints_every_script(tmp_path: Path) -> None:
+def test_sweep_expands_the_cartesian_product_and_dry_run_prints_every_script(
+    tmp_path: Path,
+) -> None:
     sp = write_sweep(tmp_path)
-    res = CliRunner().invoke(app, ["submit", "hf_train", "--config", str(CONFIGS / "hf_train.yaml"),
-                                   "--sweep", str(sp), "--out", str(tmp_path / "out"), "--dry-run"])
+    res = CliRunner().invoke(
+        app,
+        [
+            "submit",
+            "hf_train",
+            "--config",
+            str(CONFIGS / "hf_train.yaml"),
+            "--sweep",
+            str(sp),
+            "--out",
+            str(tmp_path / "out"),
+            "--dry-run",
+        ],
+    )
     assert res.exit_code == 0, res.output
     assert res.output.count("#!/usr/bin/env bash") == 4
     assert "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True" in res.output
     assert not (tmp_path / "out").exists()  # dry run writes nothing
 
 
-def test_sweep_submit_writes_manifest_and_collects_traces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sweep_submit_writes_manifest_and_collects_traces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     jobs = iter(range(100, 200))
     monkeypatch.setattr(sweep_mod, "run_sbatch", lambda path: str(next(jobs)))
-    spec = SweepSpec(name="s", base=CONFIGS / "inference.yaml", grid={"batch_size": [1, 2, 3]}, workload="inference")
+    spec = SweepSpec(
+        name="s",
+        base=CONFIGS / "inference.yaml",
+        grid={"batch_size": [1, 2, 3]},
+        workload="inference",
+    )
     m = submit_sweep(spec, tmp_path, dry_run=False)
     assert [e["job_id"] for e in m["entries"]] == ["100", "101", "102"]
     path = tmp_path / "manifest-s.json"
     again = load_manifest(path)
     assert again["name"] == "s" and len(again["entries"]) == 3
     e0 = again["entries"][0]
-    assert Path(e0["config_path"]).exists() and Path(e0["script_path"]).read_text().startswith("#!/usr/bin/env bash")
+    assert Path(e0["config_path"]).exists() and Path(e0["script_path"]).read_text().startswith(
+        "#!/usr/bin/env bash"
+    )
     assert yaml.safe_load(Path(e0["config_path"]).read_text())["batch_size"] == 1
     (Path(e0["out_dir"]) / "trace_rank0.ftrace").mkdir()
     assert manifest_trace_dirs(again) == [Path(e0["out_dir"]) / "trace_rank0.ftrace"]
@@ -143,7 +218,9 @@ def test_sweep_submit_writes_manifest_and_collects_traces(tmp_path: Path, monkey
 
 
 def test_expand_validates_every_grid_point(tmp_path: Path) -> None:
-    spec = SweepSpec(name="bad", base=CONFIGS / "inference.yaml", grid={"batch_size": [0]}, workload="inference")
+    spec = SweepSpec(
+        name="bad", base=CONFIGS / "inference.yaml", grid={"batch_size": [0]}, workload="inference"
+    )
     with pytest.raises(ValidationError):
         expand_sweep(spec, tmp_path)
 
@@ -163,12 +240,25 @@ def test_run_sbatch_reports_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sweep_mod.run_sbatch("x.sbatch") == "12345"
 
 
-def test_cli_submit_single_writes_files_and_calls_sbatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_submit_single_writes_files_and_calls_sbatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(sweep_mod, "run_sbatch", lambda path: "777")
     monkeypatch.setattr("frag_tax.slurm.sweep.run_sbatch", lambda path: "777")
     monkeypatch.chdir(tmp_path)
-    res = CliRunner().invoke(app, ["submit", "lora_swap", "--config", str(CONFIGS / "lora_swap.yaml"),
-                                   "--set", f"run.out_dir=\"{tmp_path}/run\"", "--set", "run.steps=7"])
+    res = CliRunner().invoke(
+        app,
+        [
+            "submit",
+            "lora_swap",
+            "--config",
+            str(CONFIGS / "lora_swap.yaml"),
+            "--set",
+            f'run.out_dir="{tmp_path}/run"',
+            "--set",
+            "run.steps=7",
+        ],
+    )
     assert res.exit_code == 0 and "submitted job 777" in res.output, res.output
     cfg = yaml.safe_load((tmp_path / "run" / "config.yaml").read_text())
     assert cfg["run"]["steps"] == 7 and (tmp_path / "run" / "job.sbatch").exists()

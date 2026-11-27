@@ -12,7 +12,7 @@ from frag_tax.sim.config import (
     parse_alloc_conf,
     tokenize,
 )
-from frag_tax.units import MiB, UINT64_MAX, fmt_bytes
+from frag_tax.units import UINT64_MAX, MiB, fmt_bytes
 
 
 def test_defaults() -> None:
@@ -67,7 +67,9 @@ def test_divisions_for_uses_log2_interval_of_the_size() -> None:
 
 
 def test_ignored_keys_are_recorded_not_dropped() -> None:
-    c = parse_alloc_conf("pinned_use_background_threads:True,expandable_segments_reserve:[a:1],max_split_size_mb:50")
+    c = parse_alloc_conf(
+        "pinned_use_background_threads:True,expandable_segments_reserve:[a:1],max_split_size_mb:50"
+    )
     assert set(c.ignored) == {"pinned_use_background_threads", "expandable_segments_reserve"}
     assert c.max_split_size == 50 * MiB
 
@@ -114,19 +116,35 @@ def test_trailing_comma_is_accepted_like_pytorch() -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["", "expandable_segments:True", "max_split_size_mb:128,roundup_power2_divisions:4",
-     "roundup_power2_divisions:[1:2,>:8]", "garbage_collection_threshold:0.5,per_process_memory_fraction:0.9",
-     "large_segment_size_mb:32,max_non_split_rounding_mb:40"],
+    [
+        "",
+        "expandable_segments:True",
+        "max_split_size_mb:128,roundup_power2_divisions:4",
+        "roundup_power2_divisions:[1:2,>:8]",
+        "garbage_collection_threshold:0.5,per_process_memory_fraction:0.9",
+        "large_segment_size_mb:32,max_non_split_rounding_mb:40",
+    ],
 )
 def test_to_string_round_trips(text: str) -> None:
     c = parse_alloc_conf(text)
     again = parse_alloc_conf(c.to_string())
-    assert (again.max_split_size, again.max_non_split_rounding_size, again.garbage_collection_threshold,
-            again.roundup_power2_divisions, again.expandable_segments, again.large_segment_size,
-            again.per_process_memory_fraction) == (
-        c.max_split_size, c.max_non_split_rounding_size, c.garbage_collection_threshold,
-        c.roundup_power2_divisions, c.expandable_segments, c.large_segment_size,
-        c.per_process_memory_fraction)
+    assert (
+        again.max_split_size,
+        again.max_non_split_rounding_size,
+        again.garbage_collection_threshold,
+        again.roundup_power2_divisions,
+        again.expandable_segments,
+        again.large_segment_size,
+        again.per_process_memory_fraction,
+    ) == (
+        c.max_split_size,
+        c.max_non_split_rounding_size,
+        c.garbage_collection_threshold,
+        c.roundup_power2_divisions,
+        c.expandable_segments,
+        c.large_segment_size,
+        c.per_process_memory_fraction,
+    )
 
 
 def test_with_replaces_fields() -> None:

@@ -39,7 +39,7 @@ def training_like(*, layers: int = 12, iters: int = 20, seed: int = 0, jitter: b
         for i in reversed(range(layers)):
             g = f"g{it}_{i}"
             b.alloc(g, 24 * MiB + 4096 * i)
-            for j in range(4):
+            for _ in range(4):
                 b.free(acts.pop())
             b.free(g)
     return _tag(b.build(), "training", seed)

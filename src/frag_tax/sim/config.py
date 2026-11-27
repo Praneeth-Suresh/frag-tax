@@ -12,7 +12,7 @@ import logging
 import re
 from dataclasses import dataclass, field, replace
 
-from frag_tax.units import MiB, UINT64_MAX
+from frag_tax.units import UINT64_MAX, MiB
 
 log = logging.getLogger(__name__)
 
@@ -292,18 +292,14 @@ def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
             i += 2
             mb = cur.size_t(i)
             if mb < large_seg // MiB:
-                raise AllocConfError(
-                    f"max_split_size_mb too small, must be >= {large_seg // MiB}"
-                )
+                raise AllocConfError(f"max_split_size_mb too small, must be >= {large_seg // MiB}")
             max_split = min(mb * MiB, UINT64_MAX)
         elif key == "max_non_split_rounding_mb":
             cur.expect(i + 1, ":")
             i += 2
             mb = cur.size_t(i)
             if mb < large_seg // MiB:
-                raise AllocConfError(
-                    f"max_non_split_rounding_mb too small, must be >= {large_seg // MiB}"
-                )
+                raise AllocConfError(f"max_non_split_rounding_mb too small, must be >= {large_seg // MiB}")
             non_split = mb * MiB
         elif key == "garbage_collection_threshold":
             cur.expect(i + 1, ":")

@@ -106,7 +106,11 @@ def run_sbatch(script_path: str) -> str:
     """
     try:
         res = subprocess.run(
-            ["sbatch", "--parsable", script_path], capture_output=True, text=True, check=True, timeout=60
+            ["sbatch", "--parsable", script_path],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
         )
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(f"sbatch failed: {e}") from e

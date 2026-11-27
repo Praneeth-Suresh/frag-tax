@@ -89,8 +89,8 @@ def solve_cyclic_plan(period_tokens: list[Token]) -> tuple[list[tuple[int, int]]
     off = np.zeros(n, dtype=np.int64)
     placed = np.zeros(n, dtype=bool)
 
-    def ov(l: int, h: int, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
-        return (l < hi) & (lo < h)
+    def ov(a: int, b: int, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+        return (a < hi) & (lo < b)
 
     order = sorted(range(n), key=lambda i: (hi2[i] == 0, -int(sizes[i]), i))
     for i in order:

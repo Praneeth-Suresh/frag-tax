@@ -97,7 +97,15 @@ def compute_bounds(trace: Trace, *, use_solver: bool = True, window_items: int =
     pk = best_packing(inst)
     headline = max(lg, lb_granule(win, GRANULE) if win else 0)
     return BoundSet(
-        l_req, l512, lg, win, status, lb_granule(pk.peak, GRANULE), pk.method, headline, len(inst.items)
+        l_req,
+        l512,
+        lg,
+        win,
+        status,
+        lb_granule(pk.peak, GRANULE),
+        pk.method,
+        headline,
+        len(inst.items),
     )
 
 
@@ -131,8 +139,15 @@ def analyze_trace(
     for spec in policies:
         t0 = time.perf_counter()
         pol = create_policy(spec, device=device) if device else create_policy(spec)
-        res = replay(trace, pol, ReplayOptions(private_pools=private_pools, frag_samples=frag_samples,
-                                               on_oom="skip" if device and device.capacity_bytes else "stop"))
+        res = replay(
+            trace,
+            pol,
+            ReplayOptions(
+                private_pools=private_pools,
+                frag_samples=frag_samples,
+                on_oom="skip" if device and device.capacity_bytes else "stop",
+            ),
+        )
         results[spec] = res
         overhead = res.peak_reserved - bounds.headline
         row = {
@@ -167,7 +182,9 @@ def collect_traces(paths: list[Path]) -> list[Path]:
         if (p / "meta.json").exists():
             out.append(p)
         else:
-            out.extend(sorted(q.parent for q in p.rglob("meta.json") if (q.parent / "events.parquet").exists()))
+            out.extend(
+                sorted(q.parent for q in p.rglob("meta.json") if (q.parent / "events.parquet").exists())
+            )
     return out
 
 
@@ -191,9 +208,7 @@ def run_pipeline(
     analyses = []
     for d in collect_traces(trace_dirs):
         log.info("analyzing %s", d)
-        analyses.append(
-            analyze_trace(read_trace(d), d.name, policies, device=device, use_solver=use_solver)
-        )
+        analyses.append(analyze_trace(read_trace(d), d.name, policies, device=device, use_solver=use_solver))
     rows = [r for a in analyses for r in a.rows]
     if rows:
         table = pa.Table.from_pylist(rows)

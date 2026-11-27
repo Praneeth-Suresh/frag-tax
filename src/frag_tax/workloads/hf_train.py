@@ -37,7 +37,7 @@ def run(cfg: HFTrainConfig, recorder: Recorder | None = None) -> RunSummary:
     rec = recorder if recorder is not None else make_recorder(cfg, torch)
     gen = torch.Generator().manual_seed(cfg.run.seed)
 
-    class Tokens(Dataset[dict[str, Any]]):
+    class Tokens(Dataset[dict[str, Any]]):  # type: ignore[misc]
         def __len__(self) -> int:
             return cfg.dataset_size
 

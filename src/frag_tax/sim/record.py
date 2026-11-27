@@ -97,4 +97,3 @@ def record_with_native(
     meta["source"] = "record_with_native"
     meta["alloc_conf"] = sim.conf.raw
     return Trace(events=out, initial=[], checkpoints=cps, meta=meta)
-

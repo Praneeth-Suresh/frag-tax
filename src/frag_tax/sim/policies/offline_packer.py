@@ -10,9 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from frag_tax.bounds.instance import Item
+from frag_tax.bounds.instance import Instance, Item
 from frag_tax.bounds.packing import best_packing
-from frag_tax.bounds.instance import Instance
 from frag_tax.sim.config import DeviceModel
 from frag_tax.sim.policy import AllocatorPolicy, Handle, OutOfMemory, SimEvent, register_policy
 from frag_tax.trace.schema import EventKind, Trace
@@ -26,7 +25,10 @@ def alloc_order_items(trace: Trace) -> list[Item]:
 
     Lifetimes end at ``FREE_REQUESTED`` (or the end of the trace); sizes are rounded to 512 B.
     """
-    rnd = lambda s: -(-max(s, 1) // MIN_BLOCK) * MIN_BLOCK  # noqa: E731
+
+    def rnd(s: int) -> int:
+        return -(-max(s, 1) // MIN_BLOCK) * MIN_BLOCK
+
     items: list[Item] = []
     open_: dict[int, int] = {}
     for seg in trace.initial:
@@ -56,7 +58,9 @@ class OfflinePacker(AllocatorPolicy):
     online = False
     empty_cache_releases_all = False
 
-    def __init__(self, device: DeviceModel | None = None, *, granule: int = 2 * MiB, conf: str | None = None) -> None:
+    def __init__(
+        self, device: DeviceModel | None = None, *, granule: int = 2 * MiB, conf: str | None = None
+    ) -> None:
         super().__init__(device)
         self.granule = granule
         self._offsets: list[int] = []

@@ -77,9 +77,7 @@ class SizeClassAllocator(AllocatorPolicy):
 
     def _reserve(self, nbytes: int) -> bool:
         avail = self.device.available
-        if avail is not None and self.reserved_bytes() + nbytes > avail:
-            return False
-        return True
+        return avail is None or self.reserved_bytes() + nbytes <= avail
 
     def _release_idle(self) -> None:
         self._slabs -= self._idle_slabs
@@ -186,4 +184,8 @@ class SizeClassAllocator(AllocatorPolicy):
 
     def stats(self) -> dict[str, Any]:
         """Slab and chunk counters."""
-        return {"slabs": self._slabs, "idle_slabs": self._idle_slabs, "chunk_bytes": self._chunk_bytes}
+        return {
+            "slabs": self._slabs,
+            "idle_slabs": self._idle_slabs,
+            "chunk_bytes": self._chunk_bytes,
+        }

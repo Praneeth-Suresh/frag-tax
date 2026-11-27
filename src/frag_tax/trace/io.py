@@ -29,43 +29,48 @@ from frag_tax.trace.schema import (
 )
 from frag_tax.trace.validate import TraceError, check_schema_version, validate_trace
 
-EVENTS_SCHEMA = pa.schema(
+
+def _schema(fields: list[Any], **kw: Any) -> pa.Schema:
+    return pa.schema(fields, **kw)
+
+
+EVENTS_SCHEMA = _schema(
     [
-        ("t_us", pa.int64()),
-        ("kind", pa.int8()),
-        ("device", pa.int16()),
-        ("stream", pa.int64()),
-        ("addr", pa.uint64()),
-        ("size", pa.int64()),
-        ("pool", pa.dictionary(pa.int8(), pa.string())),
+        pa.field("t_us", pa.int64()),
+        pa.field("kind", pa.int8()),
+        pa.field("device", pa.int16()),
+        pa.field("stream", pa.int64()),
+        pa.field("addr", pa.uint64()),
+        pa.field("size", pa.int64()),
+        pa.field("pool", pa.dictionary(pa.int8(), pa.string())),
     ],
     metadata={b"frag_tax_schema_version": str(SCHEMA_VERSION).encode()},
 )
-INITIAL_SCHEMA = pa.schema(
+INITIAL_SCHEMA = _schema(
     [
-        ("seg", pa.int32()),
-        ("seg_address", pa.uint64()),
-        ("seg_total_size", pa.int64()),
-        ("stream", pa.int64()),
-        ("is_large", pa.bool_()),
-        ("is_expandable", pa.bool_()),
-        ("device", pa.int16()),
-        ("pool", pa.string()),
-        ("block_size", pa.int64()),
-        ("block_requested", pa.int64()),
-        ("block_state", pa.string()),
+        pa.field("seg", pa.int32()),
+        pa.field("seg_address", pa.uint64()),
+        pa.field("seg_total_size", pa.int64()),
+        pa.field("stream", pa.int64()),
+        pa.field("is_large", pa.bool_()),
+        pa.field("is_expandable", pa.bool_()),
+        pa.field("device", pa.int16()),
+        pa.field("pool", pa.string()),
+        pa.field("block_size", pa.int64()),
+        pa.field("block_requested", pa.int64()),
+        pa.field("block_state", pa.string()),
     ]
 )
-CHECKPOINT_SCHEMA = pa.schema(
+CHECKPOINT_SCHEMA = _schema(
     [
-        ("event_index", pa.int64()),
-        ("step", pa.int64()),
-        ("reserved_bytes", pa.int64()),
-        ("allocated_bytes", pa.int64()),
-        ("active_bytes", pa.int64()),
-        ("inactive_split_bytes", pa.int64()),
-        ("requested_bytes", pa.int64()),
-        ("num_ooms", pa.int64()),
+        pa.field("event_index", pa.int64()),
+        pa.field("step", pa.int64()),
+        pa.field("reserved_bytes", pa.int64()),
+        pa.field("allocated_bytes", pa.int64()),
+        pa.field("active_bytes", pa.int64()),
+        pa.field("inactive_split_bytes", pa.int64()),
+        pa.field("requested_bytes", pa.int64()),
+        pa.field("num_ooms", pa.int64()),
     ]
 )
 
@@ -127,7 +132,14 @@ def read_trace(path: str | Path, *, validate: bool = True) -> Trace:
     events = [
         Event(t_us, EventKind(k), s, a, sz, d, p)
         for t_us, k, d, s, a, sz, p in zip(
-            t["t_us"], t["kind"], t["device"], t["stream"], t["addr"], t["size"], t["pool"], strict=True
+            t["t_us"],
+            t["kind"],
+            t["device"],
+            t["stream"],
+            t["addr"],
+            t["size"],
+            t["pool"],
+            strict=True,
         )
     ]
     ini = pq.read_table(src / "initial.parquet").to_pydict()
