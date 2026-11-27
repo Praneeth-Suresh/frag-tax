@@ -1,0 +1,25 @@
+frag-tax
+Copyright (c) 2026 Praneeth Suresh and frag-tax contributors. BSD-3-Clause (see LICENSE).
+
+The allocator model in src/frag_tax/sim re-implements the logic of PyTorch's CUDA caching
+allocator, and refs/pytorch-v2.15.0/ contains unmodified copies of PyTorch source files (tag
+v2.15.0, commit 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457) so that code citations can be checked.
+PyTorch is licensed under BSD-3-Clause. Its license and copyright notices are reproduced in
+refs/pytorch-v2.15.0/LICENSE-PYTORCH and must be retained in redistributions.
+
+    From PyTorch:
+    Copyright (c) 2016-     Facebook, Inc            (Adam Paszke)
+    Copyright (c) 2014-     Facebook, Inc            (Soumith Chintala)
+    Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+    Copyright (c) 2012-2014 Deepmind Technologies    (Koray Kavukcuoglu)
+    Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu)
+    Copyright (c) 2011-2013 NYU                      (Clement Farabet)
+    Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston)
+    Copyright (c) 2006      Idiap Research Institute (Samy Bengio)
+    Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz)
+    From Caffe2:
+    Copyright (c) 2016-present, Facebook Inc. All rights reserved.
+    All contributions by Facebook:
+    Copyright (c) 2016 Facebook Inc.
+    All contributions by Google:
+    Copyright (c) 2015 Google Inc.

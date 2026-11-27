@@ -1,0 +1,58 @@
+site_name: frag-tax
+site_description: How much GPU memory does PyTorch's CUDA caching allocator lose to fragmentation?
+repo_url: https://github.com/Praneeth-Suresh/frag-tax
+strict: true
+theme:
+  name: material
+  features: [navigation.sections, content.code.copy, toc.integrate]
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            show_source: false
+            show_root_heading: true
+nav:
+  - Home: index.md
+  - Background:
+      - The caching allocator: background/caching-allocator.md
+      - Fragmentation and DSA: background/fragmentation-and-dsa.md
+  - Architecture: architecture.md
+  - Simulator: simulator.md
+  - Lower bounds: lower-bounds.md
+  - Policies: policies.md
+  - Workloads: workloads.md
+  - Trace format: trace-format.md
+  - Running on Slurm: running-on-slurm.md
+  - Validation on the cluster: validation-on-cluster.md
+  - Extending: extending.md
+  - Decisions:
+      - decisions/index.md
+      - 0001 Simulator exactness: decisions/0001-simulator-exactness.md
+      - 0002 Headline lower bound: decisions/0002-headline-lower-bound.md
+      - 0003 Policy families: decisions/0003-policy-families.md
+      - 0004 Trace schema and storage: decisions/0004-trace-schema-and-storage.md
+      - 0005 Pinned PyTorch version: decisions/0005-pinned-pytorch-version.md
+      - 0006 License: decisions/0006-license.md
+      - 0007 Differential testing: decisions/0007-differential-testing.md
+      - 0008 Prompt versus source: decisions/0008-prompt-vs-source.md
+  - Related work: related-work.md
+  - References: references.md
+  - Glossary: glossary.md
+  - API reference: api.md

@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "frag-tax: measuring fragmentation in PyTorch's CUDA caching allocator"
+type: software
+authors:
+  - family-names: Suresh
+    given-names: Praneeth
+version: 0.1.0
+license: BSD-3-Clause
+repository-code: "https://github.com/Praneeth-Suresh/frag-tax"
+keywords: [pytorch, cuda, memory, allocator, fragmentation, dynamic storage allocation]
+abstract: >
+  A byte-exact CPU simulator of PyTorch's CUDA caching allocator, provable lower bounds on the
+  memory any allocator needs for a recorded allocation trace, and alternative allocator policies
+  evaluated on the same replay.

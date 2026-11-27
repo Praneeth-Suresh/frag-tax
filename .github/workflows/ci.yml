@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly: slow Hypothesis profile
+env:
+  NO_MKDOCS_2_WARNING: "1"
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install
+        run: uv sync --python ${{ matrix.python }} --extra solver --group dev --frozen
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy
+      - name: Tests with coverage
+        run: |
+          uv run pytest --cov=frag_tax --cov-branch --cov-report=json -q
+          uv run python scripts/check_coverage.py
+      - name: Rule table and pinned citations are current
+        run: |
+          uv run python scripts/gen_rule_table.py --check
+          uv run python scripts/check_pin.py refs/pytorch-v2.15.0
+      - name: shellcheck (scripts and rendered Slurm templates)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck scripts/*.sh
+          mkdir -p /tmp/sb && for f in tests/data/golden/*.sbatch; do shellcheck -s bash "$f"; done
+      - name: Docs build (strict, no warnings)
+        run: uv run mkdocs build --strict
+  smoke-workloads:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: |
+          uv sync --extra solver --group dev --frozen
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install transformers peft accelerate
+          uv run --no-sync pytest tests/test_workloads.py -q
+  slow-properties:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra solver --group dev --frozen
+      - run: HYPOTHESIS_PROFILE=slow uv run pytest tests/test_properties.py tests/test_bounds.py -q
