@@ -35,8 +35,11 @@ def alloc_order_items(trace: Trace) -> list[Item]:
         a = seg.address
         for b in seg.blocks:
             if b.state != "inactive":
+                # a pending-free block was already freed by the program before recording started
+                # (same convention as Instance.from_trace): its lifetime ends at time 0
+                end = len(trace.events) if b.state == "active_allocated" else 0
                 open_[a] = len(items)
-                items.append(Item(0, len(trace.events), rnd(b.requested_size or b.size), seg.stream))
+                items.append(Item(0, end, rnd(b.requested_size or b.size), seg.stream))
             a += b.size
     for i, e in enumerate(trace.events):
         if e.pool != "0:0":
