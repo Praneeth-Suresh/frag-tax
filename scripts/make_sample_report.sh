@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate the four synthetic traces and the sample report (not committed; ~1 MB).
-# Usage: scripts/make_sample_report.sh [output-dir]   (default: examples/sample-report)
+# Usage: uv run bash scripts/make_sample_report.sh [output-dir]   (needs `ftax` on PATH; default: examples/sample-report)
 set -euo pipefail
 out="${1:-examples/sample-report}"
 work="$(mktemp -d)"

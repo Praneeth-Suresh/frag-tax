@@ -33,7 +33,7 @@ as findings):
 | inference-like (growing KV caches) | +318.2% | +17.5% | +317.9% | +0.0% |
 | LoRA-like (adapter swapping) | +14.5% | +1.1% | +12.6% | +0.0% |
 
-Regenerate the full sample report with plots (about 1 MB, not committed) with `scripts/make_sample_report.sh`.
+Regenerate the full sample report with plots (about 1 MB, not committed) with `uv run bash scripts/make_sample_report.sh`.
 
 ## Quickstart (5 minutes, laptop, no GPU)
 
