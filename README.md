@@ -33,7 +33,7 @@ as findings):
 | inference-like (growing KV caches) | +318.2% | +17.5% | +317.9% | +0.0% |
 | LoRA-like (adapter swapping) | +14.5% | +1.1% | +12.6% | +0.0% |
 
-The full sample report with plots is in [`examples/sample-report/`](examples/sample-report/report.md).
+Regenerate the full sample report with plots (about 1 MB, not committed) with `scripts/make_sample_report.sh`.
 
 ## Quickstart (5 minutes, laptop, no GPU)
 
@@ -77,7 +77,7 @@ policy, fragmentation heatmap). Other commands: `ftax replay`, `bounds`, `compar
 
 ```bash
 uv sync --extra solver --group dev
-uv run pytest                       # CPU suite, about 15 s
+uv run pytest                       # CPU suite, about 30 s
 HYPOTHESIS_PROFILE=slow uv run pytest tests/test_properties.py   # 1000 examples per property
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```

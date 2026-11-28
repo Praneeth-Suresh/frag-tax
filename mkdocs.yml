@@ -51,7 +51,7 @@ nav:
       - 0005 Pinned PyTorch version: decisions/0005-pinned-pytorch-version.md
       - 0006 License: decisions/0006-license.md
       - 0007 Differential testing: decisions/0007-differential-testing.md
-      - 0008 Prompt versus source: decisions/0008-prompt-vs-source.md
+      - 0008 Documentation versus source: decisions/0008-prompt-vs-source.md
   - Related work: related-work.md
   - References: references.md
   - Glossary: glossary.md

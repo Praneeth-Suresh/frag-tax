@@ -40,6 +40,17 @@ def _main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> 
     )
 
 
+def _load_plugins(modules: list[str] | None) -> None:
+    """Import user modules so their ``@register_policy`` classes become available by name."""
+    import importlib
+    import sys
+
+    if modules and "" not in sys.path and str(Path.cwd()) not in sys.path:
+        sys.path.insert(0, str(Path.cwd()))
+    for name in modules or []:
+        importlib.import_module(name)
+
+
 def _device(capacity: str | None) -> Any:
     from frag_tax.sim.config import DeviceModel
 
@@ -82,8 +93,12 @@ def replay(
     ] = None,
     capacity: Annotated[str | None, typer.Option()] = None,
     out: Annotated[Path | None, typer.Option(help="write a CSV of results")] = None,
+    plugin: Annotated[
+        list[str] | None, typer.Option(help="module to import first (registers policies)")
+    ] = None,
 ) -> None:
     """Replay a trace through one or more allocator policies."""
+    _load_plugins(plugin)
     from frag_tax.analysis.pipeline import DEFAULT_POLICIES, analyze_trace
     from frag_tax.trace.io import read_trace
 

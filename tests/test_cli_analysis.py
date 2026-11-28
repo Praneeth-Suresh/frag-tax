@@ -222,3 +222,11 @@ def test_overhead_series_separates_offline_and_tolerates_different_policy_sets(s
     nan_free = {s[0]: [y == y for y in s[2]] for s in series}
     assert nan_free["buddy"] == [False, True] and nan_free["offline_packer (offline)"] == [True, False]
     assert plot_overhead([a, b], small.parent / "o.png").stat().st_size > 1000
+
+
+def test_replay_plugin_option_registers_a_user_policy(small: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The extending guide's CLI command works: --plugin imports the module that registers the policy."""
+    monkeypatch.chdir(ROOT / "examples" / "extending")
+    r = runner.invoke(app, ["replay", str(small), "--plugin", "first_fit_policy", "-p", "first_fit_arena"])
+    assert r.exit_code == 0, r.output
+    assert "first_fit_arena" in r.output

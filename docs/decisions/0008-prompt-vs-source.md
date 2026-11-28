@@ -1,10 +1,10 @@
-# ADR-0008: Where the task description and the pinned source disagree
+# ADR-0008: Where documentation and the pinned source disagree
 
-The source wins. Differences found while reading `refs/pytorch-v2.15.0`:
+The pinned source wins over the PyTorch devlog and any other description. Differences found while reading `refs/pytorch-v2.15.0`:
 
-| statement | pinned source | what we did |
+| statement (devlog or other documentation) | pinned source | what we did |
 |---|---|---|
-| `expandable_segments_page_size:<bytes>` configures the page size (devlog, task) | no such key. The large-pool page and the 1-10 MiB segment size come from `large_segment_size_mb` (`c10/core/AllocatorConfig.cpp`); small pool is fixed at 2 MiB | parser implements `large_segment_size_mb`; the other key is an error |
+| `expandable_segments_page_size:<bytes>` configures the page size (devlog) | no such key. The large-pool page and the 1-10 MiB segment size come from `large_segment_size_mb` (`c10/core/AllocatorConfig.cpp`); small pool is fixed at 2 MiB | parser implements `large_segment_size_mb`; the other key is an error |
 | `expandable_segments:true` | `toBool` accepts only the exact strings `True` / `False` | strict like PyTorch |
 | `PYTORCH_CUDA_ALLOC_CONF` is the setting | `PYTORCH_ALLOC_CONF` has higher priority; the CUDA one remains for compatibility | metadata records both |
 | `garbage_collection_threshold` triggers GC | only active when a memory fraction (`allowed_memory_maximum`) is set | modelled that way; `per_process_memory_fraction` is parsed |
