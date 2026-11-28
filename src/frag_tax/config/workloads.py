@@ -98,6 +98,28 @@ def parse_config(
     return _ADAPTER.validate_python(data)  # type: ignore[no-any-return]
 
 
+def parse_overrides(items: list[str]) -> dict[str, Any]:
+    """Parse ``KEY=VALUE`` strings into ``{"dotted.key": value}``.
+
+    ``VALUE`` is read as JSON when it is valid JSON (numbers, booleans, lists, and *quoted strings*,
+    whose quotes are removed) and as a plain string otherwise. Both ``--set run.out_dir=results/x``
+    and ``--set 'run.out_dir="results/x"'`` therefore give ``results/x``; keeping the quote
+    characters once created directories literally named ``"results"``.
+    """
+    import json
+
+    out: dict[str, Any] = {}
+    for item in items:
+        key, sep, raw = item.partition("=")
+        if not sep or not key:
+            raise ValueError(f"override {item!r} is not KEY=VALUE")
+        try:
+            out[key] = json.loads(raw)
+        except json.JSONDecodeError:
+            out[key] = raw
+    return out
+
+
 def load_config(
     path: str | Path, overrides: dict[str, Any] | None = None, workload: str | None = None
 ) -> HFTrainConfig | FSDPConfig | InferenceConfig | LoraSwapConfig:

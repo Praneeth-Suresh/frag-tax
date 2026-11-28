@@ -76,8 +76,16 @@ def plot_overhead(analyses: list[TraceAnalysis], path: Path) -> Path:
     width = 0.8 / max(len(series), 1)
     for pi, (label, online, ys) in enumerate(series):
         xs = [i + pi * width for i in range(len(analyses))]
-        ax.bar(xs, ys, width, label=label, color=OKABE_ITO[pi % 8], hatch=HATCHES[pi % 8],
-               edgecolor="black" if online else "red", linewidth=0.5 if online else 1.2)
+        ax.bar(
+            xs,
+            ys,
+            width,
+            label=label,
+            color=OKABE_ITO[pi % 8],
+            hatch=HATCHES[pi % 8],
+            edgecolor="black" if online else "red",
+            linewidth=0.5 if online else 1.2,
+        )
     ax.set_xticks([i + 0.4 - width / 2 for i in range(len(analyses))])
     ax.set_xticklabels([a.name for a in analyses], rotation=20, ha="right", fontsize=8)
     ax.set_ylabel("(peak reserved - lower bound) / lower bound  [%]")

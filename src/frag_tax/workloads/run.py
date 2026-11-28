@@ -8,7 +8,7 @@ import json
 import logging
 from typing import Any
 
-from frag_tax.config.workloads import load_config, parse_config
+from frag_tax.config.workloads import load_config, parse_config, parse_overrides
 
 log = logging.getLogger(__name__)
 
@@ -28,13 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="dotted override")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    overrides: dict[str, Any] = {}
-    for item in args.set:
-        k, _, v = item.partition("=")
-        try:
-            overrides[k] = json.loads(v)
-        except json.JSONDecodeError:
-            overrides[k] = v
+    overrides = parse_overrides(args.set)
     if args.smoke:
         overrides["run.smoke"] = True
     cfg = load_config(args.config, overrides, args.workload)

@@ -12,3 +12,13 @@ dist/
 results/
 *.egg-info/
 coverage.json
+# scratch output of smoke runs and local experiments
+slurm-logs/
+report/
+/results/
+"*/
+*.ftrace/
+!examples/*.ftrace/
+coverage.json
+.coverage
+.venv/

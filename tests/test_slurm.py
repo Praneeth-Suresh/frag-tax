@@ -281,3 +281,23 @@ def test_sweep_keeps_the_users_job_name_prefix(tmp_path: Path) -> None:
     spec = SweepSpec(name="s", base=base, grid={"batch_size": [1, 2]})
     names = [e["config"]["slurm"]["job_name"] for e in expand_sweep(spec, tmp_path)]
     assert names == ["mystudy-000", "mystudy-001"]
+
+
+def test_override_quotes_are_stripped_so_no_quote_named_directories_appear(tmp_path: Path) -> None:
+    """Regression: smoke output once landed in directories literally named '"/tmp/smoke_..."'."""
+    from frag_tax.config.workloads import parse_overrides
+
+    got = parse_overrides(
+        ['run.out_dir="/tmp/x"', "run.out_dir2=/tmp/y", "run.steps=3", "alloc.conf=a:True", "flag=true"]
+    )
+    assert got == {
+        "run.out_dir": "/tmp/x",
+        "run.out_dir2": "/tmp/y",
+        "run.steps": 3,
+        "alloc.conf": "a:True",
+        "flag": True,
+    }
+    with pytest.raises(ValueError, match="KEY=VALUE"):
+        parse_overrides(["nokey"])
+    cfg = load_config(CONFIGS / "inference.yaml", parse_overrides(['run.out_dir="%s"' % (tmp_path / "o")]))
+    assert str(cfg.run.out_dir) == str(tmp_path / "o")

@@ -241,7 +241,7 @@ def submit(
     set_: Annotated[list[str] | None, typer.Option("--set", help="dotted override KEY=JSON")] = None,
 ) -> None:
     """Render the sbatch script(s) and submit them (``--dry-run`` only prints)."""
-    from frag_tax.config.workloads import WORKLOADS, load_config
+    from frag_tax.config.workloads import WORKLOADS, load_config, parse_overrides
     from frag_tax.slurm.render import render_sbatch
     from frag_tax.slurm.sweep import SweepSpec, run_sbatch, submit_sweep, write_entry
 
@@ -258,13 +258,7 @@ def submit(
         if not dry_run:
             typer.echo(f"manifest: {out}/manifest-{spec.name}.json")
         return
-    overrides: dict[str, Any] = {}
-    for item in set_ or []:
-        k, _, v = item.partition("=")
-        try:
-            overrides[k] = json.loads(v)
-        except json.JSONDecodeError:
-            overrides[k] = v
+    overrides = parse_overrides(set_ or [])
     cfg = load_config(config, overrides, workload)
     run_dir = Path(cfg.run.out_dir)
     cfg_path = str(run_dir / "config.yaml")

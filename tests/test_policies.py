@@ -245,9 +245,16 @@ def test_offline_packer_oom_and_items() -> None:
 def test_offline_items_end_pending_initial_blocks_at_time_zero() -> None:
     """Regression: a block freed before recording (pending) must not stay alive to the trace end."""
     seg = InitialSegment(
-        100, 2 * MiB, 0, False, False,
-        (InitialBlock(512, 100, "active_pending_free"), InitialBlock(512, 100, "active_allocated"),
-         InitialBlock(MiB, 0, "inactive")),
+        100,
+        2 * MiB,
+        0,
+        False,
+        False,
+        (
+            InitialBlock(512, 100, "active_pending_free"),
+            InitialBlock(512, 100, "active_allocated"),
+            InitialBlock(MiB, 0, "inactive"),
+        ),
     )
     b = TraceBuilder()
     b.alloc("x", 5)

@@ -123,7 +123,13 @@ def scripts(draw: st.DrawFn) -> list[tuple[str, int, int]]:
     ops = []
     for _ in range(draw(st.integers(1, 70))):
         kind = draw(st.sampled_from("aaaafffe"))
-        ops.append((kind, draw(SIZES) if kind == "a" else draw(st.integers(0, 10**6)), draw(st.sampled_from([0, 0, 1]))))
+        ops.append(
+            (
+                kind,
+                draw(SIZES) if kind == "a" else draw(st.integers(0, 10**6)),
+                draw(st.sampled_from([0, 0, 1])),
+            )
+        )
     return ops
 
 
@@ -150,7 +156,9 @@ def test_native_matches_the_naive_reference(ops: list[tuple[str, int, int]], cap
             sim.empty_cache()
             ref.empty_cache()
         assert sim.reserved_bytes() == ref.total()
-        assert [(lg, st_, [(sz, state) for _, sz, state in blocks]) for lg, st_, _, blocks in sim.layout()] == ref.layout()
+        assert [
+            (lg, st_, [(sz, state) for _, sz, state in blocks]) for lg, st_, _, blocks in sim.layout()
+        ] == ref.layout()
 
 
 def test_reference_model_agrees_on_the_devlog_example() -> None:

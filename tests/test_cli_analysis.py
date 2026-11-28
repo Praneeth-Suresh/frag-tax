@@ -202,7 +202,9 @@ def test_report_accepts_a_sweep_manifest_without_positional_traces(tmp_path: Pat
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps({"manifest_version": 1, "entries": [{"out_dir": str(run)}]}))
     out = tmp_path / "rep"
-    r = runner.invoke(app, ["report", "--sweep", str(manifest), "--out", str(out), "--no-solver", "--no-plots"])
+    r = runner.invoke(
+        app, ["report", "--sweep", str(manifest), "--out", str(out), "--no-solver", "--no-plots"]
+    )
     assert r.exit_code == 0, r.output
     assert "trace_rank0.ftrace" in (out / "report.md").read_text()
 
