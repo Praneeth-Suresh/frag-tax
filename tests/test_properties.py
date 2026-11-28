@@ -91,7 +91,8 @@ def test_native_invariants_and_no_overlap(
         for (a0, s0), (a1, _s1) in zip(blocks, blocks[1:], strict=False):
             assert a0 + s0 <= a1  # no two blocks (live or free) overlap
         assert sim.allocated_bytes() <= sim.reserved_bytes()
-        assert sim.requested_live_bytes() <= sim.allocated_bytes() or sim.allocated_bytes() == 0 or True
+        # requested_bytes decrements when a free *completes* (free_block), like active_bytes
+        assert sim.requested_live_bytes() <= sim.memory_stats()["active_bytes.all.current"]
 
 
 @given(conf=CONFS, ops=scripts())
