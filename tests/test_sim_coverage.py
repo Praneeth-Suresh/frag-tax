@@ -7,6 +7,7 @@ import dataclasses
 import pytest
 
 import frag_tax.sim.policies  # noqa: F401
+from frag_tax.sim.blocks import Stat
 from frag_tax.sim.config import DeviceModel
 from frag_tax.sim.engine import ReplayOptions, replay, trace_segments
 from frag_tax.sim.native import NativeAllocator
@@ -326,3 +327,20 @@ def test_size_classes_empty_cache_and_record_immediate_free() -> None:
         EventKind.FREE_REQUESTED,
         EventKind.FREE_COMPLETED,
     ]
+
+
+def test_debug_flag_checks_invariants_after_every_operation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``debug=True`` (or FTAX_SIM_DEBUG=1) runs the consistency check; corrupt state is caught at once."""
+    assert NativeAllocator("").debug is True  # the test suite turns it on globally (tests/conftest.py)
+    assert NativeAllocator("", debug=False).debug is False
+    monkeypatch.setenv("FTAX_SIM_DEBUG", "0")
+    assert NativeAllocator("").debug is False
+    a = NativeAllocator("", debug=True)
+    h = a.malloc(5 * MiB, 0)
+    a.stats_cur[Stat.ALLOCATED][0] += 1  # corrupt a statistic
+    with pytest.raises(AssertionError):
+        a.free(h)
+    quiet = NativeAllocator("", debug=False)
+    h = quiet.malloc(5 * MiB, 0)
+    quiet.total_allocated += 1
+    quiet.free(h)  # not checked when debug is off

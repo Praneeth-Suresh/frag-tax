@@ -19,13 +19,13 @@ and merges the block, mirroring ``FREE_REQUESTED`` / ``FREE_COMPLETED`` trace en
 
 from __future__ import annotations
 
-import enum
 import logging
+import os
 from collections.abc import Iterator
 from typing import Any
 
-from frag_tax.sim import rules
-from frag_tax.sim.blocks import AllocParams, Block, BlockPool, ExpandableSegment, PoolKind
+from frag_tax.sim import rules, views
+from frag_tax.sim.blocks import AllocParams, Block, BlockPool, ExpandableSegment, PoolKind, Stat
 from frag_tax.sim.config import AllocConf, DeviceModel, parse_alloc_conf
 from frag_tax.sim.constants import (
     ADDRESS_ALIGNMENT,
@@ -40,19 +40,10 @@ from frag_tax.sim.policy import (
     SimEvent,
     register_policy,
 )
+from frag_tax.sim.restore import restore_initial_state
 from frag_tax.trace.schema import EventKind, InitialSegment
 
 log = logging.getLogger(__name__)
-
-
-class Stat(enum.StrEnum):
-    """Statistics tracked per pool and in total (names follow ``torch.cuda.memory_stats``)."""
-
-    RESERVED = "reserved"
-    ALLOCATED = "allocated"
-    ACTIVE = "active"
-    REQUESTED = "requested"
-    INACTIVE_SPLIT = "inactive_split"
 
 
 class NativeAllocator(AllocatorPolicy):
@@ -61,12 +52,20 @@ class NativeAllocator(AllocatorPolicy):
     Args:
         conf: Parsed settings, a ``PYTORCH_CUDA_ALLOC_CONF`` string, or ``None`` for defaults.
         device: Device capacity model. ``capacity_bytes=None`` never runs out of memory.
+        debug: Run :meth:`check_invariants` after every public operation (slow). ``None`` reads the
+            ``FTAX_SIM_DEBUG`` environment variable, which the test suite sets to ``1``.
     """
 
     online = True
 
-    def __init__(self, conf: AllocConf | str | None = None, device: DeviceModel | None = None) -> None:
+    def __init__(
+        self,
+        conf: AllocConf | str | None = None,
+        device: DeviceModel | None = None,
+        debug: bool | None = None,
+    ) -> None:
         super().__init__(device)
+        self.debug = os.environ.get("FTAX_SIM_DEBUG") == "1" if debug is None else debug
         self.conf = parse_alloc_conf(conf) if not isinstance(conf, AllocConf) else conf
         self.small = BlockPool(PoolKind.SMALL)
         self.large = BlockPool(PoolKind.LARGE)
@@ -90,6 +89,10 @@ class NativeAllocator(AllocatorPolicy):
         self.allowed_max: int | None = int(frac * total) if frac is not None and total is not None else None
 
     # -- small helpers --------------------------------------------------------------------
+    def _after_operation(self) -> None:
+        if self.debug:
+            self.check_invariants()
+
     def _bump(self, stat: Stat, pool: BlockPool, delta: int) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:3829-3835 get_stat_types_for_pool
         s = self.stats_cur[stat]
@@ -142,6 +145,12 @@ class NativeAllocator(AllocatorPolicy):
         Raises:
             OutOfMemory: after the free-and-retry chain also failed.
         """
+        try:
+            return self._malloc(size, stream)
+        finally:
+            self._after_operation()
+
+    def _malloc(self, size: int, stream: int) -> Handle:
         # src: c10/cuda/CUDACachingAllocator.cpp:1825-2113 malloc
         # (process_events is replaced by explicit FREE_COMPLETED events from the trace)
         rsize = self.round_size(size)
@@ -386,6 +395,10 @@ class NativeAllocator(AllocatorPolicy):
     # -- freeing ----------------------------------------------------------------------------
     def free_requested(self, h: Handle, t: int = 0) -> None:
         """The program freed ``h``; the block stays unusable until :meth:`free_completed`."""
+        self._free_requested(h)
+        self._after_operation()
+
+    def _free_requested(self, h: Handle) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:2560-2621 free_locked (stream_uses non-empty branch)
         block = self._live[h]
         self._begin_free(block)
@@ -393,6 +406,10 @@ class NativeAllocator(AllocatorPolicy):
 
     def free_completed(self, h: Handle, t: int = 0) -> None:
         """The events of ``h`` completed; coalesce it with free neighbours."""
+        self._free_completed(h)
+        self._after_operation()
+
+    def _free_completed(self, h: Handle) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:4538-4575 process_events (event_count-- then free_block)
         block = self._live.pop(h, None)
         if block is None:  # already completed by an internal synchronize (OOM retry / empty_cache)
@@ -403,6 +420,10 @@ class NativeAllocator(AllocatorPolicy):
 
     def free(self, h: Handle, t: int = 0) -> None:
         """Free without any delay: ``free_locked`` -> ``free_block`` (no recorded stream uses)."""
+        self._free(h)
+        self._after_operation()
+
+    def _free(self, h: Handle) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:2600-2614 free_block (else branch of free_locked)
         block = self._live.pop(h)
         self._begin_free(block)
@@ -464,6 +485,10 @@ class NativeAllocator(AllocatorPolicy):
     # -- releasing cached memory ---------------------------------------------------------------
     def empty_cache(self, t: int = 0) -> None:
         """``torch.cuda.empty_cache()``."""
+        self._empty_cache()
+        self._after_operation()
+
+    def _empty_cache(self) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:2729-2734 emptyCache
         self._release_cached_blocks()
 
@@ -661,41 +686,8 @@ class NativeAllocator(AllocatorPolicy):
         }
 
     def segments(self) -> list[dict[str, Any]]:
-        """A snapshot like ``torch.cuda.memory._snapshot()['segments']`` with *relative* offsets.
-
-        One entry per segment, or per contiguous mapped range for expandable segments.
-        ``blocks`` lists ``(offset, size, state)`` with ``offset`` relative to the entry start.
-        """
-        heads = [b for b in self._blocks if b.mapped and (b.prev is None or not b.prev.mapped)]
-        heads.sort(key=lambda b: (b.counter, b.addr))
-        out: list[dict[str, Any]] = []
-        for h in heads:
-            assert h.pool is not None
-            blocks: list[tuple[int, int, str]] = []
-            off = 0
-            cur: Block | None = h
-            while cur is not None and cur.mapped:
-                state = (
-                    "active_allocated"
-                    if cur.allocated
-                    else "active_pending_free"
-                    if cur.pending
-                    else "inactive"
-                )
-                blocks.append((off, cur.size, state))
-                off += cur.size
-                cur = cur.next
-            out.append(
-                {
-                    "addr": h.addr,
-                    "total_size": off,
-                    "stream": h.stream,
-                    "is_large": not h.pool.is_small,
-                    "is_expandable": h.seg is not None,
-                    "blocks": blocks,
-                }
-            )
-        return out
+        """Snapshot-like view of segments and blocks (see :func:`frag_tax.sim.views.segments`)."""
+        return views.segments(self)
 
     def layout(self) -> list[tuple[bool, int, bool, list[tuple[int, int, str]]]]:
         """Address-free layout ``(is_large, stream, expandable, blocks)`` for equality checks."""
@@ -730,151 +722,15 @@ class NativeAllocator(AllocatorPolicy):
             b = b.prev
         return b.addr
 
-    # -- invariants (used by tests and ``--check``) -----------------------------------------------
     def check_invariants(self) -> None:
-        """Assert linked-list, set and statistics consistency. Raises AssertionError."""
-        alloc = active = requested = inactive_split = 0
-        for b in self._blocks:
-            assert b.pool is not None
-            if b.prev is not None:
-                assert b.prev.next is b and b.prev.addr + b.prev.size == b.addr
-            if b.next is not None:
-                assert b.next.prev is b
-            if not b.mapped:
-                assert b in b.pool.unmapped and not b.allocated and not b.pending
-            elif b.allocated or b.pending:
-                assert b not in b.pool.blocks
-                active += b.size
-                requested += b.requested
-                alloc += b.size if b.allocated else 0
-            else:
-                assert b in b.pool.blocks
-                if b.is_split() and b.seg is None:
-                    inactive_split += b.size
-        # reserved: all mapped bytes of expandable segments + every non-expandable segment
-        total = 0
-        for b in self._blocks:
-            if b.mapped:
-                total += b.size
-        assert total == self.total_allocated, (total, self.total_allocated)
-        assert alloc == self.stats_cur[Stat.ALLOCATED][0]
-        assert active == self.stats_cur[Stat.ACTIVE][0], (active, self.stats_cur[Stat.ACTIVE][0])
-        assert requested == self.stats_cur[Stat.REQUESTED][0]
-        assert inactive_split == self.stats_cur[Stat.INACTIVE_SPLIT][0]
-        for pool in (self.small, self.large):
-            for b in pool.blocks:
-                assert b.mapped and not b.allocated and not b.pending
+        """Assert block-list and statistics consistency (see :func:`frag_tax.sim.views.check_invariants`)."""
+        views.check_invariants(self)
 
-    # -- restoring an initial state -----------------------------------------------------------------
+    # -- observation helpers and state loading live in separate modules --------------------------
     def load_initial_state(self, segments: list[InitialSegment]) -> None:
-        """Rebuild the allocator state captured when recording started.
-
-        Non-expandable segments are restored one by one in address order (the registration
-        counter that breaks size ties is not exposed by the snapshot API; address order is the
-        best available proxy). Expandable runs of one (pool, stream) are restored into a single
-        segment, with unmapped blocks filling the gaps. See ``docs/simulator.md``.
-        """
-        if self._blocks:
-            raise RuntimeError("load_initial_state must be called on a fresh allocator")
-        by_key: dict[tuple[bool, int], list[InitialSegment]] = {}
-        for seg in sorted(segments, key=lambda s: s.address):
-            if seg.is_expandable:
-                by_key.setdefault((seg.is_large, seg.stream), []).append(seg)
-            else:
-                self._restore_plain(seg)
-        for (is_large, stream), runs in by_key.items():
-            self._restore_expandable(is_large, stream, runs)
-
-    def _restore_block_state(self, blk: Block, state: str, requested: int) -> None:
-        pool = blk.pool
-        assert pool is not None
-        if state == "inactive":
-            return
-        blk.requested = requested
-        self._bump(Stat.ACTIVE, pool, blk.size)
-        self._bump(Stat.REQUESTED, pool, requested)
-        if state == "active_allocated":
-            blk.allocated = True
-            self._bump(Stat.ALLOCATED, pool, blk.size)
-            self._live[self._next_handle] = blk
-            self._next_handle += 1
-        elif state == "active_pending_free":
-            blk.pending = True
-            self._live[self._next_handle] = blk
-            self._next_handle += 1
-        else:
-            raise ValueError(f"unknown block state {state!r}")
-
-    def _restore_plain(self, seg: InitialSegment) -> None:
-        pool = self.large if seg.is_large else self.small
-        counter = self._fresh_counter()
-        prev: Block | None = None
-        addr = seg.address
-        chain: list[tuple[Block, str, int]] = []
-        for ib in seg.blocks:
-            blk = self._new_block(seg.stream, ib.size, pool, addr)
-            blk.counter = counter
-            blk.splice(prev, None)
-            chain.append((blk, ib.state, ib.requested_size))
-            prev = blk
-            addr += ib.size
-        total = sum(ib.size for ib in seg.blocks)
-        if total != seg.total_size:
-            raise ValueError("initial segment blocks do not sum to total_size")
-        self.total_allocated += total
-        self._bump(Stat.RESERVED, pool, total)
-        self.num_segments += 1
-        self._next_base = max(self._next_base, addr + ADDRESS_ALIGNMENT)
-        for blk, state, req in chain:
-            if state == "inactive":
-                pool.insert(blk)
-            self._restore_block_state(blk, state, req)
-        # inactive_split bytes of free blocks in multi-block segments
-        if len(chain) > 1:
-            for blk, state, _ in chain:
-                if state == "inactive":
-                    self._bump(Stat.INACTIVE_SPLIT, pool, blk.size)
-
-    def _restore_expandable(self, is_large: bool, stream: int, runs: list[InitialSegment]) -> None:
-        pool = self.large if is_large else self.small
-        page = self.conf.large_segment_size if is_large else SMALL_SEGMENT_SIZE
-        base = runs[0].address
-        seg = ExpandableSegment(base, page, self._va_reserve_pages(page))
-        counter = self._fresh_counter()
-        self._next_base = max(self._next_base, base + seg.size + ADDRESS_ALIGNMENT)
-        prev: Block | None = None
-        cursor = base
-        chain: list[tuple[Block, str, int]] = []
-
-        def add_unmapped(upto: int) -> None:
-            nonlocal prev, cursor
-            if upto > cursor:
-                u = self._new_block(stream, upto - cursor, pool, cursor)
-                u.mapped = False
-                u.seg = seg
-                u.counter = counter
-                u.splice(prev, None)
-                pool.unmapped.add(u)
-                prev = u
-                cursor = upto
-
-        for run in runs:
-            add_unmapped(run.address)
-            for ib in run.blocks:
-                blk = self._new_block(stream, ib.size, pool, cursor)
-                blk.seg = seg
-                blk.counter = counter
-                blk.splice(prev, None)
-                chain.append((blk, ib.state, ib.requested_size))
-                prev = blk
-                cursor += ib.size
-            self.total_allocated += sum(ib.size for ib in run.blocks)
-            self._bump(Stat.RESERVED, pool, sum(ib.size for ib in run.blocks))
-        add_unmapped(base + seg.size)
-        for blk, state, req in chain:
-            if state == "inactive":
-                pool.insert(blk)
-            self._restore_block_state(blk, state, req)
+        """Rebuild the allocator state captured when recording started (see :mod:`frag_tax.sim.restore`)."""
+        restore_initial_state(self, segments)
+        self._after_operation()
 
 
 register_policy("pytorch_native")(NativeAllocator)

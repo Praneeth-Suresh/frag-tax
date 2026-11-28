@@ -7,6 +7,9 @@ import os
 import pytest
 from hypothesis import HealthCheck, settings
 
+# every NativeAllocator created by a test re-checks its invariants after each operation
+os.environ.setdefault("FTAX_SIM_DEBUG", "1")
+
 settings.register_profile(
     "default", max_examples=60, deadline=None, suppress_health_check=[HealthCheck.too_slow]
 )

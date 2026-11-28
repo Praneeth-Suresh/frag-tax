@@ -28,6 +28,16 @@ class PoolKind(enum.Enum):
     LARGE = "large"
 
 
+class Stat(enum.StrEnum):
+    """Statistics tracked per pool and in total (names follow ``torch.cuda.memory_stats``)."""
+
+    RESERVED = "reserved"
+    ALLOCATED = "allocated"
+    ACTIVE = "active"
+    REQUESTED = "requested"
+    INACTIVE_SPLIT = "inactive_split"
+
+
 class ExpandableSegment:
     """One expandable segment: a virtual reservation of ``pages`` pages of ``page`` bytes.
 
