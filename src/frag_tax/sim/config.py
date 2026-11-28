@@ -12,20 +12,15 @@ import logging
 import re
 from dataclasses import dataclass, field, replace
 
+from frag_tax.sim.constants import (
+    DEFAULT_LARGE_SEGMENT_SIZE,
+    LARGE_SEGMENT_THRESHOLD,
+    ROUNDUP_INTERVALS,
+    ROUNDUP_START,
+)
 from frag_tax.units import UINT64_MAX, MiB
 
 log = logging.getLogger(__name__)
-
-# src: c10/core/AllocatorConfig.h:15-23 kSmallBuffer
-K_SMALL_BUFFER = 2097152  # "small" allocations are packed in 2 MiB blocks
-K_MIN_BLOCK_SIZE = 512  # all sizes are rounded to at least 512 bytes
-K_SMALL_SIZE = 1048576  # largest "small" allocation is 1 MiB
-K_MIN_LARGE_ALLOC = 10485760  # allocations between 1 and 10 MiB may use the large segment size
-K_ROUND_LARGE = 2097152  # round up large allocations to 2 MiB
-# src: c10/core/AllocatorConfig.cpp:12-17 kRoundUpPowerOfTwoIntervals
-K_ROUNDUP_INTERVALS = 16
-K_ROUNDUP_START = 1 * MiB
-DEFAULT_LARGE_SEGMENT_SIZE = 20 * MiB  # src: c10/core/AllocatorConfig.h:338 large_segment_size_{20971520}
 
 #: Keys that PyTorch's CUDA parser accepts but that do not change the simulated byte counts.
 #: They are parsed and recorded in :attr:`AllocConf.ignored` so nothing is silently dropped.
@@ -81,7 +76,7 @@ class AllocConf:
     max_split_size: int = UINT64_MAX
     max_non_split_rounding_size: int = DEFAULT_LARGE_SEGMENT_SIZE
     garbage_collection_threshold: float = 0.0
-    roundup_power2_divisions: tuple[int, ...] = (0,) * K_ROUNDUP_INTERVALS
+    roundup_power2_divisions: tuple[int, ...] = (0,) * ROUNDUP_INTERVALS
     expandable_segments: bool = False
     large_segment_size: int = DEFAULT_LARGE_SEGMENT_SIZE
     per_process_memory_fraction: float | None = None
@@ -96,9 +91,9 @@ class AllocConf:
         """Number of power-of-two divisions that apply to a request of ``size`` bytes."""
         # src: c10/core/AllocatorConfig.cpp:72-87 roundup_power2_divisions
         log_size = size.bit_length() - 1
-        interval_start = K_ROUNDUP_START.bit_length() - 1
+        interval_start = ROUNDUP_START.bit_length() - 1
         index = log_size - interval_start if log_size > interval_start else 0
-        index = min(index, K_ROUNDUP_INTERVALS - 1)
+        index = min(index, ROUNDUP_INTERVALS - 1)
         return self.roundup_power2_divisions[index]
 
     def to_string(self) -> str:
@@ -206,7 +201,7 @@ class _Cursor:
 def _parse_roundup(cur: _Cursor, i: int) -> tuple[int, list[int]]:
     """Parse ``roundup_power2_divisions`` (list or legacy scalar form). Returns (index, values)."""
     # src: c10/core/AllocatorConfig.cpp:136-203 parseRoundUpPower2Divisions
-    vals = [0] * K_ROUNDUP_INTERVALS
+    vals = [0] * ROUNDUP_INTERVALS
     cur.expect(i + 1, ":")
     i += 2
     if cur.at(i) == "[":
@@ -223,13 +218,13 @@ def _parse_roundup(cur: _Cursor, i: int) -> tuple[int, list[int]]:
                     "For roundups, the divisions has to be power of 2 or 0 to disable roundup"
                 )
             if cur.t[value_index] == ">":
-                for j in range(last_index + 1, K_ROUNDUP_INTERVALS):
+                for j in range(last_index + 1, ROUNDUP_INTERVALS):
                     vals[j] = value
             else:
                 boundary = cur.size_t(value_index)
                 if boundary & (boundary - 1) or boundary == 0:
                     raise AllocConfError("For roundups, the intervals have to be power of 2")
-                index = min(max(boundary.bit_length() - 1, 0), K_ROUNDUP_INTERVALS - 1)
+                index = min(max(boundary.bit_length() - 1, 0), ROUNDUP_INTERVALS - 1)
                 if first_value:
                     for j in range(index):
                         vals[j] = value
@@ -246,8 +241,113 @@ def _parse_roundup(cur: _Cursor, i: int) -> tuple[int, list[int]]:
         value = cur.size_t(i)
         if value == 0 or value & (value - 1):
             raise AllocConfError("For roundups, the divisions has to be power of 2")
-        vals = [value] * K_ROUNDUP_INTERVALS
+        vals = [value] * ROUNDUP_INTERVALS
     return i, vals
+
+
+@dataclass
+class _ParseState:
+    """Values collected while walking the tokens; becomes an :class:`AllocConf`."""
+
+    large_seg: int = DEFAULT_LARGE_SEGMENT_SIZE
+    max_split: int = UINT64_MAX
+    non_split: int = DEFAULT_LARGE_SEGMENT_SIZE
+    gc: float = 0.0
+    roundup: list[int] = field(default_factory=lambda: [0] * ROUNDUP_INTERVALS)
+    expandable: bool = False
+    fraction: float | None = None
+    ignored: list[str] = field(default_factory=list)
+
+
+def _value_index(cur: _Cursor, i: int) -> int:
+    """Check the ``:`` after the key at ``i`` and return the index of the value token."""
+    cur.expect(i + 1, ":")
+    return i + 2
+
+
+def _megabytes_at_least(cur: _Cursor, i: int, minimum_mb: int, name: str) -> int:
+    mb = cur.size_t(i)
+    if mb < minimum_mb:
+        raise AllocConfError(f"{name} too small, must be >= {minimum_mb}")
+    return mb * MiB
+
+
+def _key_max_split_size(cur: _Cursor, i: int, st: _ParseState) -> int:
+    # src: c10/core/AllocatorConfig.cpp:110-127 parseMaxSplitSize
+    i = _value_index(cur, i)
+    st.max_split = min(_megabytes_at_least(cur, i, st.large_seg // MiB, "max_split_size_mb"), UINT64_MAX)
+    return i
+
+
+def _key_max_non_split_rounding(cur: _Cursor, i: int, st: _ParseState) -> int:
+    # src: c10/core/AllocatorConfig.cpp:129-146 parseMaxNonSplitRoundingSize
+    i = _value_index(cur, i)
+    st.non_split = _megabytes_at_least(cur, i, st.large_seg // MiB, "max_non_split_rounding_mb")
+    return i
+
+
+def _key_garbage_collection(cur: _Cursor, i: int, st: _ParseState) -> int:
+    # src: c10/core/AllocatorConfig.cpp:148-159 parseGarbageCollectionThreshold
+    i = _value_index(cur, i)
+    st.gc = cur.double(i)
+    if not 0 < st.gc < 1.0:
+        raise AllocConfError("garbage_collect_threshold is invalid, set it in (0.0, 1.0)")
+    return i
+
+
+def _key_roundup(cur: _Cursor, i: int, st: _ParseState) -> int:
+    i, st.roundup = _parse_roundup(cur, i)
+    return i
+
+
+def _key_expandable(cur: _Cursor, i: int, st: _ParseState) -> int:
+    # src: c10/core/AllocatorConfig.cpp:229-236 parseExpandableSegments
+    i = _value_index(cur, i)
+    st.expandable = cur.boolean(i)
+    return i
+
+
+def _key_memory_fraction(cur: _Cursor, i: int, st: _ParseState) -> int:
+    # src: c10/cuda/CUDAAllocatorConfig.cpp:166-176 parsePerProcessMemoryFraction
+    i = _value_index(cur, i)
+    st.fraction = cur.double(i)
+    if not 0.0 <= st.fraction <= 1.0:
+        raise AllocConfError("per_process_memory_fraction is invalid, set it in [0.0, 1.0]")
+    return i
+
+
+def _key_backend(cur: _Cursor, i: int, st: _ParseState) -> int:
+    # src: c10/cuda/CUDAAllocatorConfig.cpp:30-73 parseAllocatorConfig
+    i = _value_index(cur, i)
+    if cur.at(i) in ("cudaMallocAsync", "hipMallocAsync"):
+        raise UnsupportedConfError("backend:cudaMallocAsync is a different allocator")
+    if cur.at(i) != "native":
+        raise AllocConfError("Unknown allocator backend, options are native and cudaMallocAsync")
+    return i
+
+
+_KEY_PARSERS = {
+    "max_split_size_mb": _key_max_split_size,
+    "max_non_split_rounding_mb": _key_max_non_split_rounding,
+    "garbage_collection_threshold": _key_garbage_collection,
+    "roundup_power2_divisions": _key_roundup,
+    "expandable_segments": _key_expandable,
+    "per_process_memory_fraction": _key_memory_fraction,
+    "backend": _key_backend,
+}
+
+
+def _read_large_segment_size(cur: _Cursor) -> int:
+    """``large_segment_size_mb`` must be read before every other key (they validate against it)."""
+    # src: c10/core/AllocatorConfig.cpp:267-296 parseArgs (large_segment_size_mb first)
+    size = DEFAULT_LARGE_SEGMENT_SIZE
+    for i, tok in enumerate(cur.t):
+        if tok == "large_segment_size_mb":
+            mb = cur.size_t(_value_index(cur, i))
+            if not mb > LARGE_SEGMENT_THRESHOLD // MiB:
+                raise AllocConfError("large_segment_size_mb must be > 10 MB")
+            size = mb * MiB
+    return size
 
 
 def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
@@ -266,70 +366,17 @@ def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
     raw = env or ""
     toks = tokenize(raw)
     cur = _Cursor(toks, strict)
-    large_seg = DEFAULT_LARGE_SEGMENT_SIZE
-    # large_segment_size_mb must be read first (c10/core/AllocatorConfig.cpp:281-289)
-    for i in range(len(toks)):
-        if toks[i] == "large_segment_size_mb":
-            cur.expect(i + 1, ":")
-            mb = cur.size_t(i + 2)
-            if not mb > K_MIN_LARGE_ALLOC // MiB:
-                raise AllocConfError("large_segment_size_mb must be > 10 MB")
-            large_seg = mb * MiB
-    max_split = UINT64_MAX
-    non_split = large_seg
-    gc = 0.0
-    vals: list[int] = [0] * K_ROUNDUP_INTERVALS
-    expandable = False
-    fraction: float | None = None
-    ignored: list[str] = []
+    large_seg = _read_large_segment_size(cur)
+    st = _ParseState(large_seg=large_seg, non_split=large_seg)
     i = 0
     while i < len(toks):
         key = toks[i]
         if key == "large_segment_size_mb":
-            i = cur.skip_key(i)
-        elif key == "max_split_size_mb":
-            cur.expect(i + 1, ":")
-            i += 2
-            mb = cur.size_t(i)
-            if mb < large_seg // MiB:
-                raise AllocConfError(f"max_split_size_mb too small, must be >= {large_seg // MiB}")
-            max_split = min(mb * MiB, UINT64_MAX)
-        elif key == "max_non_split_rounding_mb":
-            cur.expect(i + 1, ":")
-            i += 2
-            mb = cur.size_t(i)
-            if mb < large_seg // MiB:
-                raise AllocConfError(f"max_non_split_rounding_mb too small, must be >= {large_seg // MiB}")
-            non_split = mb * MiB
-        elif key == "garbage_collection_threshold":
-            cur.expect(i + 1, ":")
-            i += 2
-            gc = cur.double(i)
-            if not 0 < gc < 1.0:
-                raise AllocConfError("garbage_collect_threshold is invalid, set it in (0.0, 1.0)")
-        elif key == "roundup_power2_divisions":
-            i, vals = _parse_roundup(cur, i)
-        elif key == "expandable_segments":
-            cur.expect(i + 1, ":")
-            i += 2
-            expandable = cur.boolean(i)
-        elif key == "per_process_memory_fraction":
-            cur.expect(i + 1, ":")
-            i += 2
-            fraction = cur.double(i)
-            if not 0.0 <= fraction <= 1.0:
-                raise AllocConfError("per_process_memory_fraction is invalid, set it in [0.0, 1.0]")
-        elif key == "backend":
-            cur.expect(i + 1, ":")
-            i += 2
-            if cur.at(i) == "native":
-                pass
-            elif cur.at(i) in ("cudaMallocAsync", "hipMallocAsync"):
-                raise UnsupportedConfError("backend:cudaMallocAsync is a different allocator")
-            else:
-                raise AllocConfError("Unknown allocator backend, options are native and cudaMallocAsync")
+            i = cur.skip_key(i)  # already read above
+        elif key in _KEY_PARSERS:
+            i = _KEY_PARSERS[key](cur, i, st)
         elif key in _IGNORED_KEYS:
-            ignored.append(key)
+            st.ignored.append(key)
             i = cur.skip_key(i)
         else:
             raise AllocConfError(f"Unrecognized key '{key}' in CUDA allocator config.")
@@ -337,17 +384,18 @@ def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
             i += 1
             cur.expect(i, ",")
         i += 1
+    ignored = tuple(sorted(set(st.ignored)))
     if ignored:
-        log.info("allocator config keys parsed but not modelled: %s", sorted(set(ignored)))
+        log.info("allocator config keys parsed but not modelled: %s", list(ignored))
     return AllocConf(
-        max_split_size=max_split,
-        max_non_split_rounding_size=non_split,
-        garbage_collection_threshold=gc,
-        roundup_power2_divisions=tuple(vals),
-        expandable_segments=expandable,
+        max_split_size=st.max_split,
+        max_non_split_rounding_size=st.non_split,
+        garbage_collection_threshold=st.gc,
+        roundup_power2_divisions=tuple(st.roundup),
+        expandable_segments=st.expandable,
         large_segment_size=large_seg,
-        per_process_memory_fraction=fraction,
-        ignored=tuple(sorted(set(ignored))),
+        per_process_memory_fraction=st.fraction,
+        ignored=ignored,
         raw=raw,
     )
 

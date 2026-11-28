@@ -34,7 +34,8 @@ def load(name: str) -> ModuleType:
 
 
 def test_new_policy_registers_and_replays() -> None:
-    load("first_fit_policy")
+    if "first_fit_arena" not in available_policies():
+        load("first_fit_policy")
     pol = create_policy("first_fit_arena")
     res = replay(synthetic.training_like(layers=3, iters=4), pol, ReplayOptions(frag_samples=5))
     assert res.peak_reserved >= res.peak_allocated > 0 and pol.online
@@ -43,7 +44,7 @@ def test_new_policy_registers_and_replays() -> None:
 
 @given(tr=traces(max_events=30))
 def test_new_policy_respects_the_lower_bound(tr: Trace) -> None:
-    from frag_tax.analysis.pipeline import _round512
+    from frag_tax.analysis.bounds_summary import round512 as _round512
 
     if "first_fit_arena" not in available_policies():
         load("first_fit_policy")

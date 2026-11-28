@@ -14,15 +14,14 @@ from pathlib import Path
 from typing import Any
 
 import frag_tax.sim.policies  # noqa: F401  (registers the alternative policies)
+from frag_tax.analysis.bounds_summary import BoundSet, compute_bounds, round512
 from frag_tax.bounds.instance import Instance
-from frag_tax.bounds.lower import lb0, lb_granule, lb_window, load_profile
-from frag_tax.bounds.packing import best_packing
+from frag_tax.bounds.lower import load_profile
 from frag_tax.sim.config import DeviceModel
 from frag_tax.sim.engine import ReplayOptions, ReplayResult, replay
 from frag_tax.sim.policy import create_policy
 from frag_tax.trace.io import read_trace
 from frag_tax.trace.schema import Trace
-from frag_tax.units import MiB
 
 log = logging.getLogger(__name__)
 
@@ -37,76 +36,6 @@ DEFAULT_POLICIES = (
     "learned",
     "offline_packer",
 )
-GRANULE = 2 * MiB
-MIN_BLOCK = 512
-
-
-def _round512(s: int) -> int:
-    return -(-max(s, 1) // MIN_BLOCK) * MIN_BLOCK
-
-
-@dataclass
-class BoundSet:
-    """Lower bounds and the best feasible packing for one trace (all in bytes)."""
-
-    lb0_requested: int
-    lb0_rounded: int
-    lb_granule: int
-    lb_window: int | None
-    window_status: str
-    best_found: int
-    best_found_method: str
-    headline: int
-    n_items: int
-
-    def as_dict(self) -> dict[str, Any]:
-        """Flat dict for table rows."""
-        return {
-            "lb0_requested": self.lb0_requested,
-            "lb0_512": self.lb0_rounded,
-            "lb_granule": self.lb_granule,
-            "lb_window": self.lb_window,
-            "window_status": self.window_status,
-            "best_found": self.best_found,
-            "best_found_method": self.best_found_method,
-            "lb_headline": self.headline,
-            "n_items": self.n_items,
-        }
-
-
-def compute_bounds(trace: Trace, *, use_solver: bool = True, window_items: int = 24) -> BoundSet:
-    """LB0 (requested and 512 B rounded), the granule bound, the MIP window bound and best packing.
-
-    The headline bound is ``max(granule(LB0_512), window)``; see ADR-0002 for why LB0 on 512 B
-    rounded sizes is the fair base (no real allocator can serve a request in fewer bytes).
-    """
-    inst_req = Instance.from_trace(trace)
-    inst = Instance.from_trace(trace, _round512)
-    l_req = lb0(inst_req)
-    l512 = lb0(inst)
-    lg = lb_granule(l512, GRANULE)
-    win: int | None = None
-    status = "not_run"
-    if use_solver and inst.items:
-        try:
-            wb = lb_window(inst, max_items=window_items)
-            win, status = wb.bound, wb.status
-        except RuntimeError as e:
-            log.warning("window bound skipped: %s", e)
-            status = "no_solver"
-    pk = best_packing(inst)
-    headline = max(lg, lb_granule(win, GRANULE) if win else 0)
-    return BoundSet(
-        l_req,
-        l512,
-        lg,
-        win,
-        status,
-        lb_granule(pk.peak, GRANULE),
-        pk.method,
-        headline,
-        len(inst.items),
-    )
 
 
 @dataclass
@@ -171,7 +100,7 @@ def analyze_trace(
             **bounds.as_dict(),
         }
         rows.append(row)
-    inst = Instance.from_trace(trace, _round512)
+    inst = Instance.from_trace(trace, round512)
     return TraceAnalysis(name, meta, bounds, results, load_profile(inst), rows)
 
 

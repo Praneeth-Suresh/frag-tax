@@ -42,7 +42,11 @@ SEGMENT_KINDS = frozenset(
     }
 )
 
-BLOCK_STATES = ("active_allocated", "active_pending_free", "inactive")
+STATE_ALLOCATED = "active_allocated"
+STATE_PENDING_FREE = "active_pending_free"
+STATE_FREE = "inactive"
+BLOCK_STATES = (STATE_ALLOCATED, STATE_PENDING_FREE, STATE_FREE)
+"""Block states as PyTorch's snapshot names them."""
 
 
 @dataclass(frozen=True)

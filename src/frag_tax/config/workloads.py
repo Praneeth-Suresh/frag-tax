@@ -53,7 +53,7 @@ class LengthDist(Strict):
         if self.min_len > self.max_len:
             raise ValueError("min_len must be <= max_len")
         if self.kind == "replay" and not (self.replay_lengths or self.replay_path):
-            raise ValueError("kind='replay' needs replay_lengths or replay_path")
+            raise ValueError("kind='replay' needs a non-empty replay_lengths or a replay_path")
         return self
 
 
@@ -79,7 +79,9 @@ class LoraSwapConfig(WorkloadBase):
     ranks: list[int] = Field(default_factory=lambda: [8, 16, 32, 64])
     batch_size: int = Field(4, ge=1)
     seq_len: int = Field(256, ge=8)
-    keep_resident: int = Field(2, ge=0, description="adapters kept loaded while others cycle")
+    keep_resident: int = Field(
+        2, ge=1, description="adapters kept loaded while others cycle (PEFT needs at least one)"
+    )
 
 
 WorkloadConfig = Annotated[
@@ -94,6 +96,28 @@ def parse_config(
 ) -> HFTrainConfig | FSDPConfig | InferenceConfig | LoraSwapConfig:
     """Validate a dict into the right config class (by its ``workload`` key)."""
     return _ADAPTER.validate_python(data)  # type: ignore[no-any-return]
+
+
+def parse_overrides(items: list[str]) -> dict[str, Any]:
+    """Parse ``KEY=VALUE`` strings into ``{"dotted.key": value}``.
+
+    ``VALUE`` is read as JSON when it is valid JSON (numbers, booleans, lists, and *quoted strings*,
+    whose quotes are removed) and as a plain string otherwise. Both ``--set run.out_dir=results/x``
+    and ``--set 'run.out_dir="results/x"'`` therefore give ``results/x``; keeping the quote
+    characters once created directories literally named ``"results"``.
+    """
+    import json
+
+    out: dict[str, Any] = {}
+    for item in items:
+        key, sep, raw = item.partition("=")
+        if not sep or not key:
+            raise ValueError(f"override {item!r} is not KEY=VALUE")
+        try:
+            out[key] = json.loads(raw)
+        except json.JSONDecodeError:
+            out[key] = raw
+    return out
 
 
 def load_config(

@@ -56,7 +56,7 @@ the suite yet; add them per GPU model as a follow-up.
 ## Step 2: one short real workload (30 minutes, 1 GPU)
 
 ```bash
-ftax submit hf_train --config configs/hf_train.yaml --set run.steps=20 --set run.out_dir='"results/validate/hf"'
+ftax submit hf_train --config configs/hf_train.yaml --set run.steps=20 --set run.out_dir=results/validate/hf
 # after the job finishes:
 ftax validate results/validate/hf/trace_rank0.ftrace
 ```

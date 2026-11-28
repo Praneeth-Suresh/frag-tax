@@ -3,7 +3,7 @@
 ``first_fit_arena`` keeps one growing arena (an ordered list of free ranges), serves each request
 from the lowest free range that fits and merges neighbours on free. It is **online**: it uses only
 the past. Register it by importing this module; ``create_policy("first_fit_arena")`` then works and
-``ftax replay --policy first_fit_arena`` can use it when the module is imported first.
+``ftax replay --plugin first_fit_policy --policy first_fit_arena`` imports and uses it.
 """
 
 from __future__ import annotations

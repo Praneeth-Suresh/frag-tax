@@ -22,7 +22,8 @@ The worked example is `examples/extending/first_fit_policy.py` (a 60-line first-
 --8 < --"examples/extending/first_fit_policy.py"
 ```
 
-The test checks that it replays real-shaped traces and never goes below the lower bound; the
+Use it from the CLI with `ftax replay TRACE --plugin first_fit_policy -p first_fit_arena` (the module
+is imported from the current directory or `PYTHONPATH`). The test checks that it replays real-shaped traces and never goes below the lower bound; the
 generic property tests in `tests/test_properties.py` run over every registered policy
 automatically.
 
@@ -75,4 +76,4 @@ A diff-driven checklist (see also [ADR-0005](decisions/0005-pinned-pytorch-versi
 5. Re-run the full suite, regenerate the rule table (`python scripts/gen_rule_table.py`) and
    predictions, then repeat [validation on the cluster](validation-on-cluster.md) Step 1 with the
    new torch.
-6. Record disagreements between the prompt/docs and the source in a new ADR.
+6. Record disagreements between the documentation and the source in a new ADR.

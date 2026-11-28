@@ -49,28 +49,47 @@ def plot_timeline(a: TraceAnalysis, path: Path, policies: list[str] | None = Non
     return path
 
 
+def overhead_series(analyses: list[TraceAnalysis]) -> list[tuple[str, bool, list[float]]]:
+    """One ``(label, online, overhead % per trace)`` series per policy seen in any trace.
+
+    Online policies come first; offline ones (which see the future) follow and carry an explicit
+    ``(offline)`` label so they are never read as deployable allocators. A trace that did not run a
+    policy contributes ``nan`` (a gap) instead of failing.
+    """
+    nan = float("nan")
+    online: dict[str, bool] = {}
+    for a in analyses:
+        for r in a.rows:
+            online.setdefault(r["policy"], bool(r["online"]))
+    ordered = sorted(online, key=lambda p: not online[p])  # stable: online first
+    out = []
+    for pol in ordered:
+        ys = [next((r["overhead_pct"] for r in a.rows if r["policy"] == pol), nan) for a in analyses]
+        out.append((pol if online[pol] else f"{pol} (offline)", online[pol], ys))
+    return out
+
+
 def plot_overhead(analyses: list[TraceAnalysis], path: Path) -> Path:
     """Fragmentation overhead (%) by trace (workload) and policy; hatches keep it grayscale-safe."""
-    policies = list(analyses[0].results) if analyses else []
+    series = overhead_series(analyses)
     fig, ax = plt.subplots(figsize=(max(7, 1.3 * len(analyses) * 2), 4.5))
-    width = 0.8 / max(len(policies), 1)
-    for pi, pol in enumerate(policies):
-        ys = [next(r["overhead_pct"] for r in a.rows if r["policy"] == pol) for a in analyses]
+    width = 0.8 / max(len(series), 1)
+    for pi, (label, online, ys) in enumerate(series):
         xs = [i + pi * width for i in range(len(analyses))]
         ax.bar(
             xs,
             ys,
             width,
-            label=pol,
+            label=label,
             color=OKABE_ITO[pi % 8],
             hatch=HATCHES[pi % 8],
-            edgecolor="black",
-            linewidth=0.5,
+            edgecolor="black" if online else "red",
+            linewidth=0.5 if online else 1.2,
         )
     ax.set_xticks([i + 0.4 - width / 2 for i in range(len(analyses))])
     ax.set_xticklabels([a.name for a in analyses], rotation=20, ha="right", fontsize=8)
     ax.set_ylabel("(peak reserved - lower bound) / lower bound  [%]")
-    ax.set_title("Fragmentation overhead by workload and policy")
+    ax.set_title("Fragmentation overhead by workload and policy (red outline = offline)")
     ax.legend(fontsize=6, ncol=2)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()

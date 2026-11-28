@@ -40,6 +40,17 @@ def _main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> 
     )
 
 
+def _load_plugins(modules: list[str] | None) -> None:
+    """Import user modules so their ``@register_policy`` classes become available by name."""
+    import importlib
+    import sys
+
+    if modules and "" not in sys.path and str(Path.cwd()) not in sys.path:
+        sys.path.insert(0, str(Path.cwd()))
+    for name in modules or []:
+        importlib.import_module(name)
+
+
 def _device(capacity: str | None) -> Any:
     from frag_tax.sim.config import DeviceModel
 
@@ -82,8 +93,12 @@ def replay(
     ] = None,
     capacity: Annotated[str | None, typer.Option()] = None,
     out: Annotated[Path | None, typer.Option(help="write a CSV of results")] = None,
+    plugin: Annotated[
+        list[str] | None, typer.Option(help="module to import first (registers policies)")
+    ] = None,
 ) -> None:
     """Replay a trace through one or more allocator policies."""
+    _load_plugins(plugin)
     from frag_tax.analysis.pipeline import DEFAULT_POLICIES, analyze_trace
     from frag_tax.trace.io import read_trace
 
@@ -112,7 +127,7 @@ def bounds(
     no_solver: Annotated[bool, typer.Option(help="skip the MIP window bound")] = False,
 ) -> None:
     """Print the lower bounds and the best feasible packing for a trace."""
-    from frag_tax.analysis.pipeline import compute_bounds
+    from frag_tax.analysis.bounds_summary import compute_bounds
     from frag_tax.trace.io import read_trace
 
     b = compute_bounds(read_trace(trace), use_solver=not no_solver)
@@ -143,7 +158,9 @@ def compare(
 
 @app.command()
 def report(
-    traces: Annotated[list[Path], typer.Argument(help="trace dirs, or directories containing them")],
+    traces: Annotated[
+        list[Path] | None, typer.Argument(help="trace dirs, or directories containing them")
+    ] = None,
     out: Annotated[Path, typer.Option(help="output directory")] = Path("report"),
     capacity: Annotated[str | None, typer.Option()] = None,
     policy: Annotated[list[str] | None, typer.Option("--policy", "-p")] = None,
@@ -155,7 +172,7 @@ def report(
     from frag_tax.analysis.pipeline import DEFAULT_POLICIES, run_pipeline
     from frag_tax.slurm.sweep import load_manifest, manifest_trace_dirs
 
-    dirs = list(traces)
+    dirs = list(traces or [])
     if sweep:
         dirs += manifest_trace_dirs(load_manifest(sweep))
     if not dirs:
@@ -239,7 +256,7 @@ def submit(
     set_: Annotated[list[str] | None, typer.Option("--set", help="dotted override KEY=JSON")] = None,
 ) -> None:
     """Render the sbatch script(s) and submit them (``--dry-run`` only prints)."""
-    from frag_tax.config.workloads import WORKLOADS, load_config
+    from frag_tax.config.workloads import WORKLOADS, load_config, parse_overrides
     from frag_tax.slurm.render import render_sbatch
     from frag_tax.slurm.sweep import SweepSpec, run_sbatch, submit_sweep, write_entry
 
@@ -256,13 +273,7 @@ def submit(
         if not dry_run:
             typer.echo(f"manifest: {out}/manifest-{spec.name}.json")
         return
-    overrides: dict[str, Any] = {}
-    for item in set_ or []:
-        k, _, v = item.partition("=")
-        try:
-            overrides[k] = json.loads(v)
-        except json.JSONDecodeError:
-            overrides[k] = v
+    overrides = parse_overrides(set_ or [])
     cfg = load_config(config, overrides, workload)
     run_dir = Path(cfg.run.out_dir)
     cfg_path = str(run_dir / "config.yaml")

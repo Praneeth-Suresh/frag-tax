@@ -47,11 +47,15 @@ extend-exclude = ["refs"]
 force-exclude = true
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "T20", "RUF", "N"]
+select = ["E", "F", "I", "UP", "B", "SIM", "T20", "RUF", "N", "D100", "D101", "D102", "D103", "D104", "C901"]
 ignore = ["RUF012", "N802", "N803", "N806", "N818"]
 
+[tool.ruff.lint.mccabe]
+max-complexity = 18
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["T20", "B", "E501", "SIM105", "SIM113", "RUF007", "RUF043"]
+"tests/**" = ["D", "T20", "B", "E501", "SIM105", "SIM113", "RUF007", "RUF043", "C901"]
+"scripts/**" = ["D103"]
 "src/frag_tax/cli/**" = ["T20", "B008"]
 
 [tool.mypy]

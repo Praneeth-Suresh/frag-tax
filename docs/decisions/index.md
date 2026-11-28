@@ -11,4 +11,4 @@ One short record per decision: context, options, choice, consequences, how to re
 | [0005](0005-pinned-pytorch-version.md) | pinned PyTorch version and how to move |
 | [0006](0006-license.md) | license |
 | [0007](0007-differential-testing.md) | differential testing against real allocator code |
-| [0008](0008-prompt-vs-source.md) | where the task description and the pinned source disagree |
+| [0008](0008-prompt-vs-source.md) | where documentation and the pinned source disagree |

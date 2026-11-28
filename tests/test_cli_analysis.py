@@ -9,13 +9,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from frag_tax.analysis.pipeline import (
-    DEFAULT_POLICIES,
-    analyze_trace,
-    collect_traces,
-    compute_bounds,
-    run_pipeline,
-)
+from frag_tax.analysis.bounds_summary import compute_bounds
+from frag_tax.analysis.pipeline import DEFAULT_POLICIES, analyze_trace, collect_traces, run_pipeline
 from frag_tax.analysis.report import render_report
 from frag_tax.cli.main import app, parse_bytes
 from frag_tax.sim.config import DeviceModel
@@ -189,3 +184,44 @@ def test_cli_capture_smoke(tmp_path: Path) -> None:
 def test_cli_verbose_flag_and_help() -> None:
     assert runner.invoke(app, ["--verbose", "bounds", "--help"]).exit_code == 0
     assert "submit" in runner.invoke(app, ["--help"]).output
+
+
+def test_report_accepts_a_sweep_manifest_without_positional_traces(tmp_path: Path, small: Path) -> None:
+    """Regression: docs say ``ftax report --sweep MANIFEST``; it used to demand a positional trace."""
+    import json
+    import shutil
+
+    run = tmp_path / "run0"
+    run.mkdir()
+    shutil.copytree(small, run / "trace_rank0.ftrace")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"manifest_version": 1, "entries": [{"out_dir": str(run)}]}))
+    out = tmp_path / "rep"
+    r = runner.invoke(
+        app, ["report", "--sweep", str(manifest), "--out", str(out), "--no-solver", "--no-plots"]
+    )
+    assert r.exit_code == 0, r.output
+    assert "trace_rank0.ftrace" in (out / "report.md").read_text()
+
+
+def test_overhead_series_separates_offline_and_tolerates_different_policy_sets(small: Path) -> None:
+    """Regression: the overhead chart mixed offline policies in unlabeled and crashed on ragged sets."""
+    from frag_tax.analysis.plots import overhead_series, plot_overhead
+
+    tr = read_trace(small)
+    a = analyze_trace(tr, "a", ["pytorch_native", "offline_packer"], use_solver=False)
+    b = analyze_trace(tr, "b", ["pytorch_native", "buddy"], use_solver=False)
+    series = overhead_series([a, b])
+    assert [s[0] for s in series] == ["pytorch_native", "buddy", "offline_packer (offline)"]
+    assert [s[1] for s in series] == [True, True, False]
+    nan_free = {s[0]: [y == y for y in s[2]] for s in series}
+    assert nan_free["buddy"] == [False, True] and nan_free["offline_packer (offline)"] == [True, False]
+    assert plot_overhead([a, b], small.parent / "o.png").stat().st_size > 1000
+
+
+def test_replay_plugin_option_registers_a_user_policy(small: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The extending guide's CLI command works: --plugin imports the module that registers the policy."""
+    monkeypatch.chdir(ROOT / "examples" / "extending")
+    r = runner.invoke(app, ["replay", str(small), "--plugin", "first_fit_policy", "-p", "first_fit_arena"])
+    assert r.exit_code == 0, r.output
+    assert "first_fit_arena" in r.output

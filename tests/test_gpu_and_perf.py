@@ -67,6 +67,6 @@ def test_replay_throughput_floor() -> None:
     spec.loader.exec_module(mod)
     tr = mod.make_trace(60_000)
     t0 = time.perf_counter()
-    replay(tr, NativeAllocator(""), ReplayOptions(frag_samples=50))
+    replay(tr, NativeAllocator("", debug=False), ReplayOptions(frag_samples=50))
     rate = len(tr.events) / (time.perf_counter() - t0)
     assert rate > 20_000, f"only {rate:.0f} events/s"

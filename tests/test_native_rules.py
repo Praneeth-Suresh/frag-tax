@@ -42,7 +42,8 @@ def test_round_size_with_divisions(conf: str, size: int, rounded: int) -> None:
 
 
 def test_roundup_next_division_edge_cases() -> None:
-    f = NativeAllocator._roundup_power2_next_division
+    from frag_tax.sim.rules import roundup_power2_next_division as f
+
     assert f(1024, 4) == 1024
     assert f(1025, 1 << 40) == 2048  # division collapses to zero: power-of-two ceiling (L3200)
     with pytest.raises(ValueError):

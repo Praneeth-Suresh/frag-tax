@@ -68,7 +68,8 @@ def expand_sweep(spec: SweepSpec, out_root: Path) -> list[dict[str, Any]]:
         run_id = f"{spec.name}-{i:03d}-{_slug(overrides)}"
         run_dir = out_root / run_id
         _set(data, "run.out_dir", str(run_dir))
-        _set(data, "slurm.job_name", f"ftax-{i:03d}")
+        base_name = (base.get("slurm") or {}).get("job_name", "ftax")
+        _set(data, "slurm.job_name", f"{base_name}-{i:03d}"[:60])
         cfg = parse_config(data)  # validates every grid point up front
         entries.append(
             {

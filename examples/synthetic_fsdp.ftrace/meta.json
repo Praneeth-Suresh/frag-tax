@@ -1,8 +1,0 @@
-{
-  "alloc_conf": "",
-  "schema_version": 1,
-  "seed": 0,
-  "source": "record_with_native",
-  "synthetic": true,
-  "workload": "synthetic_fsdp"
-}
