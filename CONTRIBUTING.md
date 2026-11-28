@@ -19,6 +19,11 @@ uv run mkdocs build --strict
 shellcheck scripts/*.sh                      # rendered sbatch scripts are shellchecked by the tests
 ```
 
+`tests/test_golden_results.py` pins the output of every policy on a fixed corpus: a refactor must not
+change it; a bug fix that does must regenerate it (`FTAX_UPDATE_GOLDEN=1`) and explain each changed
+value with a source citation. The test suite sets `FTAX_SIM_DEBUG=1` so every `NativeAllocator`
+checks its invariants after each operation.
+
 Simulator changes must keep **100% line and branch coverage of `src/frag_tax/sim`** and whole-repo line
 coverage at or above 90%. Slow property runs: `HYPOTHESIS_PROFILE=slow pytest tests/test_properties.py`.
 

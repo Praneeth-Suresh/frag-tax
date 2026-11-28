@@ -21,7 +21,7 @@ flowchart LR
    `_set_memory_metadata`, takes a final snapshot, and converts it to a trace. A full ring buffer is
    an error.
 2. **Trace.** A directory of Parquet files plus `meta.json` ([format](trace-format.md)).
-3. **Replay.** `sim.engine.replay` feeds the program's inputs (alloc, free requested, free
+3. **Replay.** `sim.engine.replay` (a `Replayer` with one handler per event kind) feeds the program's inputs (alloc, free requested, free
    completed, empty_cache, failed allocation) to any `AllocatorPolicy` and records reserved,
    allocated and requested bytes at every event.
 4. **Bounds.** Lifetimes are extracted into a DSA instance; `bounds` computes lower bounds and the
@@ -30,21 +30,58 @@ flowchart LR
 
 ## Module map and dependency rule
 
-| package | role | may import |
-|---|---|---|
-| `trace` | schema, IO, validation, safe unpickling, synthetic traces | stdlib, pyarrow |
-| `bounds` | DSA instance, lower bounds, packers, exact OPT (tests) | `trace` |
-| `sim` | `AllocatorPolicy`, native allocator, engine, policies | `trace`, `bounds` |
-| `analysis` | pipeline, plots, report | `sim`, `trace`, `bounds` |
-| `capture` | recorder, snapshot conversion, metadata | `trace` |
-| `config` | typed configs (pydantic) shared by workloads and Slurm | `capture` |
-| `workloads` | the four workloads and their smoke modes | `config`, `capture`, `trace` |
-| `slurm` | sbatch rendering, sweeps, manifests | `config` |
-| `microbench` | pre-registered GPU micro-benchmarks and predictions | `sim` |
-| `cli` | `ftax` | everything |
+```mermaid
+flowchart BT
+  units["units"]
+  trace["trace<br/>schema, IO, validation,<br/>safe_pickle, builder, synthetic"]
+  bounds["bounds<br/>instance, lower, packing, exact"]
+  sim["sim<br/>constants, rules, blocks, native,<br/>restore, views, engine,<br/>trace_inference, validate, policies/"]
+  analysis["analysis<br/>bounds_summary, pipeline,<br/>plots, report"]
+  capture["capture<br/>recorder, convert, metadata"]
+  config["config"]
+  workloads["workloads"]
+  slurm["slurm"]
+  microbench["microbench"]
+  cli["cli (ftax)"]
+  trace --> units
+  bounds --> trace
+  sim --> bounds
+  sim --> trace
+  analysis --> sim
+  analysis --> bounds
+  analysis --> trace
+  capture --> trace
+  config --> capture
+  workloads --> config
+  workloads --> capture
+  slurm --> config
+  microbench --> sim
+  cli --> analysis
+  cli --> slurm
+  cli --> workloads
+```
 
-The rule is enforced by `tests/test_microbench_arch.py`. The core (`trace`, `bounds`, `sim`,
-`analysis`) does not import `torch`; only `workloads` and the GPU micro-benchmark runner do, lazily.
+Arrows read "imports". `workloads` is imported only by `cli` (to run a smoke job) and by the
+`python -m frag_tax.workloads.run` entry point. `tests/test_architecture.py` enforces the arrows,
+checks that the core imports and runs with `torch`, `transformers` and `peft` blocked, and that every
+package exports a short deliberate `__all__`.
+
+| package | modules | role |
+|---|---|---|
+| `trace` | `schema`, `io`, `validate`, `safe_pickle`, `builder`, `synthetic` | data model and storage |
+| `bounds` | `instance`, `lower`, `packing`, `exact` | lifetimes, lower bounds, offline packers |
+| `sim` | `constants`, `config`, `rules`, `blocks`, `native`, `restore`, `views`, `policy`, `engine`, `trace_inference`, `validate`, `record`, `policies/*` | allocator model and replay |
+| `analysis` | `bounds_summary`, `pipeline`, `plots`, `report` | metrics, tables, figures |
+| `capture` | `recorder`, `convert`, `metadata` | GPU-side recording (torch injected) |
+| `config`, `workloads`, `slurm` | typed configs, four workloads, sbatch rendering and sweeps | GPU jobs |
+| `microbench` | `cases`, `predict`, `gpu_runner` | pre-registered cluster tests |
+
+Separation inside `sim`: **`config`** parses strings; **`constants`** holds every allocator number with
+its source citation; **`rules`** are pure decisions (rounding, thresholds); **`blocks`** are data
+structures; **`native`** is the only module that mutates allocator state; **`restore`** and
+**`views`** load and inspect state; **`engine`** replays events and measures; **`trace_inference`**
+and **`validate`** interpret recorded outputs. Plotting is only in `analysis.plots`, parsing only in
+`config`/`trace.io`, and the CLI only wires these together.
 
 ## Key interfaces
 

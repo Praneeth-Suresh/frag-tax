@@ -6,8 +6,15 @@ Generated from the docstrings.
 
 ::: frag_tax.sim.policy
 ::: frag_tax.sim.config
+::: frag_tax.sim.constants
+::: frag_tax.sim.rules
+::: frag_tax.sim.blocks
 ::: frag_tax.sim.native
+::: frag_tax.sim.restore
+::: frag_tax.sim.views
 ::: frag_tax.sim.engine
+::: frag_tax.sim.trace_inference
+::: frag_tax.sim.validate
 ::: frag_tax.sim.record
 ::: frag_tax.sim.policies.size_classes
 ::: frag_tax.sim.policies.buddy
@@ -41,6 +48,7 @@ Generated from the docstrings.
 ::: frag_tax.workloads.base
 ::: frag_tax.slurm.render
 ::: frag_tax.slurm.sweep
+::: frag_tax.analysis.bounds_summary
 ::: frag_tax.analysis.pipeline
 ::: frag_tax.analysis.plots
 ::: frag_tax.analysis.report

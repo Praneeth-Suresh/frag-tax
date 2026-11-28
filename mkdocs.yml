@@ -34,6 +34,7 @@ nav:
       - The caching allocator: background/caching-allocator.md
       - Fragmentation and DSA: background/fragmentation-and-dsa.md
   - Architecture: architecture.md
+  - Code tour: code-tour.md
   - Simulator: simulator.md
   - Lower bounds: lower-bounds.md
   - Policies: policies.md
