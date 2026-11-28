@@ -19,23 +19,19 @@ and merges the block, mirroring ``FREE_REQUESTED`` / ``FREE_COMPLETED`` trace en
 
 from __future__ import annotations
 
+import enum
 import logging
 from collections.abc import Iterator
-from dataclasses import dataclass
 from typing import Any
 
-from sortedcontainers import SortedKeyList
-
-from frag_tax.sim.config import (
-    DEFAULT_LARGE_SEGMENT_SIZE,
-    K_MIN_BLOCK_SIZE,
-    K_MIN_LARGE_ALLOC,
-    K_ROUND_LARGE,
-    K_SMALL_BUFFER,
-    K_SMALL_SIZE,
-    AllocConf,
-    DeviceModel,
-    parse_alloc_conf,
+from frag_tax.sim import rules
+from frag_tax.sim.blocks import AllocParams, Block, BlockPool, ExpandableSegment, PoolKind
+from frag_tax.sim.config import AllocConf, DeviceModel, parse_alloc_conf
+from frag_tax.sim.constants import (
+    ADDRESS_ALIGNMENT,
+    DEFAULT_TOTAL_MEMORY,
+    INITIAL_ADDRESS,
+    SMALL_SEGMENT_SIZE,
 )
 from frag_tax.sim.policy import (
     AllocatorPolicy,
@@ -45,121 +41,18 @@ from frag_tax.sim.policy import (
     register_policy,
 )
 from frag_tax.trace.schema import EventKind, InitialSegment
-from frag_tax.units import GiB
 
 log = logging.getLogger(__name__)
 
-DEFAULT_TOTAL_MEMORY = 80 * GiB
-"""``totalGlobalMem`` assumed when the device capacity is unlimited (sets VA reserve only)."""
 
+class Stat(enum.StrEnum):
+    """Statistics tracked per pool and in total (names follow ``torch.cuda.memory_stats``)."""
 
-class _Seg:
-    """An ``ExpandableSegment`` (virtual reservation + mapped pages)."""
-
-    __slots__ = ("base", "mapped_pages", "page", "pages")
-
-    def __init__(self, base: int, page: int, pages: int) -> None:
-        self.base = base
-        self.page = page
-        self.pages = pages  # max_handles_
-        self.mapped_pages = 0
-
-    @property
-    def size(self) -> int:
-        # src: c10/cuda/CUDACachingAllocator.cpp:893-895 size
-        return self.pages * self.page
-
-
-class _Block:
-    """A ``Block``. ``prev``/``next`` are address-order neighbours inside one segment."""
-
-    __slots__ = (
-        "addr",
-        "allocated",
-        "counter",
-        "gc_base",
-        "mapped",
-        "next",
-        "pending",
-        "pool",
-        "prev",
-        "requested",
-        "seg",
-        "size",
-        "stream",
-    )
-
-    def __init__(self, stream: int, size: int, pool: _Pool | None, addr: int) -> None:
-        self.stream = stream
-        self.size = size
-        self.pool = pool
-        self.addr = addr
-        self.requested = 0
-        self.allocated = False
-        self.pending = False  # event_count > 0
-        self.mapped = True
-        self.prev: _Block | None = None
-        self.next: _Block | None = None
-        self.counter = -1
-        self.gc_base = 0
-        self.seg: _Seg | None = None
-
-    def is_split(self) -> bool:
-        return self.prev is not None or self.next is not None
-
-    def splice(self, before: _Block | None, after: _Block | None) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:283-293 splice
-        if before:
-            before.next = self
-        self.prev = before
-        if after:
-            after.prev = self
-        self.next = after
-
-
-def _size_key(b: _Block) -> tuple[int, int, int, int]:
-    # src: c10/cuda/CUDACachingAllocator.cpp:1225-1237 BlockComparatorSizeCounterAddress
-    return (b.stream, b.size, b.counter, b.addr)
-
-
-def _addr_key(b: _Block) -> tuple[int, int]:
-    # src: c10/cuda/CUDACachingAllocator.cpp:1240-1245 BlockComparatorAddress
-    return (b.stream, b.addr)
-
-
-class _Pool:
-    """A ``BlockPool``: free blocks ordered by (stream, size, registration counter, address)."""
-
-    def __init__(self, small: bool) -> None:
-        self.is_small = small
-        # src: c10/cuda/CUDACachingAllocator.cpp:204-221 BlockPool
-        self.blocks: SortedKeyList[_Block] = SortedKeyList(key=_size_key)
-        self.unmapped: SortedKeyList[_Block] = SortedKeyList(key=_addr_key)
-        self.get_free_blocks_call_count = 0
-
-    def insert(self, b: _Block) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:297-304 insert_into_blocks
-        b.gc_base = self.get_free_blocks_call_count
-        self.blocks.add(b)
-
-    def erase(self, b: _Block) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:306-311 erase_from_blocks
-        self.blocks.remove(b)
-
-
-@dataclass
-class _Params:
-    """``AllocParams``."""
-
-    stream: int
-    size: int
-    pool: _Pool
-    alloc_size: int
-    expandable: bool
-    block: _Block | None = None
-
-
-_STAT_KEYS = ("reserved", "allocated", "active", "requested", "inactive_split")
+    RESERVED = "reserved"
+    ALLOCATED = "allocated"
+    ACTIVE = "active"
+    REQUESTED = "requested"
+    INACTIVE_SPLIT = "inactive_split"
 
 
 class NativeAllocator(AllocatorPolicy):
@@ -175,16 +68,16 @@ class NativeAllocator(AllocatorPolicy):
     def __init__(self, conf: AllocConf | str | None = None, device: DeviceModel | None = None) -> None:
         super().__init__(device)
         self.conf = parse_alloc_conf(conf) if not isinstance(conf, AllocConf) else conf
-        self.small = _Pool(True)
-        self.large = _Pool(False)
-        self._live: dict[Handle, _Block] = {}
-        self._blocks: set[_Block] = set()
+        self.small = BlockPool(PoolKind.SMALL)
+        self.large = BlockPool(PoolKind.LARGE)
+        self._live: dict[Handle, Block] = {}
+        self._blocks: set[Block] = set()
         self._next_handle = 1
-        self._next_base = 0x7F00_0000_0000
+        self._next_base = INITIAL_ADDRESS
         self._reg_counter = 0
         self.total_allocated = 0  # total_allocated_memory == reserved bytes
         # stats[kind][0] aggregate, [1] small pool, [2] large pool
-        self.stats_cur: dict[str, list[int]] = {k: [0, 0, 0] for k in _STAT_KEYS}
+        self.stats_cur: dict[Stat, list[int]] = {k: [0, 0, 0] for k in Stat}
         self.num_ooms = 0
         self.num_alloc_retries = 0
         self.num_sync_all_streams = 0
@@ -197,21 +90,21 @@ class NativeAllocator(AllocatorPolicy):
         self.allowed_max: int | None = int(frac * total) if frac is not None and total is not None else None
 
     # -- small helpers --------------------------------------------------------------------
-    def _bump(self, kind: str, small: bool, delta: int) -> None:
+    def _bump(self, stat: Stat, pool: BlockPool, delta: int) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:3829-3835 get_stat_types_for_pool
-        s = self.stats_cur[kind]
+        s = self.stats_cur[stat]
         s[0] += delta
-        s[1 if small else 2] += delta
+        s[1 if pool.is_small else 2] += delta
 
     def _emit(self, kind: EventKind, addr: int, size: int, stream: int, base: int | None = None) -> None:
         self.sim_events.append(SimEvent(kind, addr, size, stream, addr if base is None else base))
 
-    def _new_block(self, stream: int, size: int, pool: _Pool | None, addr: int) -> _Block:
-        b = _Block(stream, size, pool, addr)
+    def _new_block(self, stream: int, size: int, pool: BlockPool | None, addr: int) -> Block:
+        b = Block(stream, size, pool, addr)
         self._blocks.add(b)
         return b
 
-    def _delete_block(self, b: _Block) -> None:
+    def _delete_block(self, b: Block) -> None:
         self._blocks.discard(b)
 
     def _fresh_counter(self) -> int:
@@ -222,55 +115,21 @@ class NativeAllocator(AllocatorPolicy):
 
     def _fresh_base(self, span: int) -> int:
         base = self._next_base
-        self._next_base += (span + 2 * 1024 * 1024 - 1) // (2 * 1024 * 1024) * (2 * 1024 * 1024)
-        self._next_base += 2 * 1024 * 1024  # guard gap so segments are never address-adjacent
+        self._next_base += -(-span // ADDRESS_ALIGNMENT) * ADDRESS_ALIGNMENT
+        self._next_base += ADDRESS_ALIGNMENT  # guard gap so segments are never address-adjacent
         return base
 
-    # -- configuration-dependent rules ---------------------------------------------------
-    @staticmethod
-    def _roundup_power2_next_division(size: int, divisions: int) -> int:
-        # src: c10/cuda/CUDACachingAllocator.cpp:3188-3206 roundup_power2_next_division
-        if size & (size - 1) == 0:
-            return size
-        if divisions < 2:
-            raise ValueError("Only 2 or more divisions are supported")
-        power2_floor = 1 << (size.bit_length() - 1)
-        power2_division = power2_floor >> (divisions.bit_length() - 1)
-        if power2_division == 0:
-            return power2_floor << 1
-        round_size_floor = size & ~(power2_division - 1)
-        return size if round_size_floor == size else round_size_floor + power2_division
-
+    # -- configuration-dependent rules (pure functions live in frag_tax.sim.rules) ------------
     def round_size(self, size: int) -> int:
-        """Round a request to the allocator's block size (``round_size``)."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:3207-3219 round_size
-        if size < K_MIN_BLOCK_SIZE:
-            return K_MIN_BLOCK_SIZE
-        divisions = self.conf.divisions_for(size)
-        if divisions > 1 and size > K_MIN_BLOCK_SIZE * divisions:
-            return self._roundup_power2_next_division(size, divisions)
-        return K_MIN_BLOCK_SIZE * ((size + K_MIN_BLOCK_SIZE - 1) // K_MIN_BLOCK_SIZE)
+        """Block size that serves a ``size``-byte request under this configuration."""
+        return rules.round_size(size, self.conf)
 
-    def allocation_size(self, size: int) -> int:
-        """Segment size requested from the driver for a rounded request (``get_allocation_size``)."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:3857-3865 get_allocation_size
-        if size <= K_SMALL_SIZE:
-            return K_SMALL_BUFFER
-        if size < K_MIN_LARGE_ALLOC:
-            return self.conf.large_segment_size
-        return K_ROUND_LARGE * ((size + K_ROUND_LARGE - 1) // K_ROUND_LARGE)
+    def allocation_size(self, rounded_size: int) -> int:
+        """Segment size requested from the driver for a rounded request."""
+        return rules.segment_size_for(rounded_size, self.conf)
 
-    def _pool_for(self, size: int) -> _Pool:
-        # src: c10/cuda/CUDACachingAllocator.cpp:3803-3827 get_pool
-        return self.small if size <= K_SMALL_SIZE else self.large
-
-    def _should_split(self, block: _Block, size: int, expandable: bool) -> bool:
-        # src: c10/cuda/CUDACachingAllocator.cpp:3837-3855 should_split
-        remaining = block.size - size
-        assert block.pool is not None
-        if block.pool.is_small or expandable:
-            return remaining >= K_MIN_BLOCK_SIZE
-        return size < self.conf.max_split_size and remaining > K_SMALL_SIZE
+    def _pool_for(self, rounded_size: int) -> BlockPool:
+        return self.small if rules.pool_kind_for(rounded_size) is PoolKind.SMALL else self.large
 
     def _gc_active(self) -> bool:
         # src: c10/cuda/CUDACachingAllocator.cpp:3871-3878 get_free_block (gc counter guard)
@@ -287,7 +146,7 @@ class NativeAllocator(AllocatorPolicy):
         # (process_events is replaced by explicit FREE_COMPLETED events from the trace)
         rsize = self.round_size(size)
         pool = self._pool_for(rsize)
-        p = _Params(stream, rsize, pool, self.allocation_size(rsize), self.conf.expandable_segments)
+        p = AllocParams(stream, rsize, pool, self.allocation_size(rsize), self.conf.expandable_segments)
 
         # src: c10/cuda/CUDACachingAllocator.cpp:1852-1858 block_found = get_free_block || callbacks
         # (no free-memory callbacks are registered in a stock process, so the 2nd arm is false)
@@ -310,17 +169,17 @@ class NativeAllocator(AllocatorPolicy):
             avail = self.device.available
             free = 0 if avail is None else max(avail - self.total_allocated, 0)
             self._emit(EventKind.OOM, free, p.size, stream)
-            raise OutOfMemory(p.alloc_size, self.total_allocated, self.stats_cur["allocated"][0])
+            raise OutOfMemory(p.alloc_size, self.total_allocated, self.stats_cur[Stat.ALLOCATED][0])
 
         assert p.block is not None
-        split = self._should_split(p.block, p.size, p.expandable)
+        split = rules.should_split(p.block.size, p.size, p.pool.kind, p.expandable, self.conf)
         blk = self._alloc_found_block(p, size, split)
         h = self._next_handle
         self._next_handle += 1
         self._live[h] = blk
         return h
 
-    def _get_free_block(self, p: _Params) -> bool:
+    def _get_free_block(self, p: AllocParams) -> bool:
         # src: c10/cuda/CUDACachingAllocator.cpp:3867-3925 get_free_block
         pool = p.pool
         if self._gc_active():
@@ -334,7 +193,7 @@ class NativeAllocator(AllocatorPolicy):
         if it.seg is not None:
             if p.expandable:
                 # src: c10/cuda/CUDACachingAllocator.cpp:3886-3900 expandable_size best fit
-                def expandable_size(b: _Block) -> int:
+                def expandable_size(b: Block) -> int:
                     return b.size + (b.next.size if b.next is not None and not b.next.mapped else 0)
 
                 j = idx + 1
@@ -355,22 +214,19 @@ class NativeAllocator(AllocatorPolicy):
                     return False
                 it = blocks[j]
         # src: c10/cuda/CUDACachingAllocator.cpp:3915-3922 oversize rules
-        if p.size < self.conf.max_split_size and it.size >= self.conf.max_split_size:
-            return False
-        if p.size >= self.conf.max_split_size and (it.size >= p.size + self.conf.max_non_split_rounding_size):
+        if not rules.block_acceptable(p.size, it.size, self.conf):
             return False
         p.block = it
         pool.erase(it)
         return True
 
-    def _alloc_found_block(self, p: _Params, orig_size: int, split_remainder: bool) -> _Block:
+    def _alloc_found_block(self, p: AllocParams, orig_size: int, split_remainder: bool) -> Block:
         # src: c10/cuda/CUDACachingAllocator.cpp:2234-2340 alloc_found_block
         size = p.size
         pool = p.pool
         block = p.block
         assert block is not None
         already_split = block.is_split()
-        small = pool.is_small
         if split_remainder:
             remaining = block
             block = self._new_block(p.stream, size, pool, remaining.addr)
@@ -385,20 +241,20 @@ class NativeAllocator(AllocatorPolicy):
             remaining.size -= size
             pool.insert(remaining)
             if already_split and block.seg is None:
-                self._bump("inactive_split", small, -block.size)
+                self._bump(Stat.INACTIVE_SPLIT, pool, -block.size)
             elif block.seg is None:
-                self._bump("inactive_split", small, remaining.size)
+                self._bump(Stat.INACTIVE_SPLIT, pool, remaining.size)
         elif already_split and block.seg is None:
-            self._bump("inactive_split", small, -block.size)
+            self._bump(Stat.INACTIVE_SPLIT, pool, -block.size)
         block.allocated = True
         block.requested = orig_size
-        self._bump("allocated", small, block.size)
-        self._bump("active", small, block.size)
-        self._bump("requested", small, block.requested)
+        self._bump(Stat.ALLOCATED, pool, block.size)
+        self._bump(Stat.ACTIVE, pool, block.size)
+        self._bump(Stat.REQUESTED, pool, block.requested)
         return block
 
     # -- segment acquisition ---------------------------------------------------------------
-    def _alloc_block(self, p: _Params, is_retry: bool) -> bool:
+    def _alloc_block(self, p: AllocParams, is_retry: bool) -> bool:
         # src: c10/cuda/CUDACachingAllocator.cpp:4003-4159 alloc_block
         size = p.alloc_size
         if is_retry:
@@ -415,7 +271,7 @@ class NativeAllocator(AllocatorPolicy):
         self.total_allocated += size
         blk = self._new_block(p.stream, size, p.pool, base)
         blk.counter = self._fresh_counter()
-        self._bump("reserved", p.pool.is_small, size)
+        self._bump(Stat.RESERVED, p.pool, size)
         self.num_segments += 1
         self.num_device_alloc += 1
         self._emit(EventKind.SEGMENT_ALLOC, base, size, p.stream)
@@ -423,18 +279,15 @@ class NativeAllocator(AllocatorPolicy):
         return True
 
     def _va_reserve_pages(self, page: int) -> int:
-        # src: c10/cuda/CUDACachingAllocator.cpp:418-438 growableReserveBytes (1 1/8 of totalGlobalMem)
         total = self.device.total if self.device.total is not None else DEFAULT_TOTAL_MEMORY
-        reserve = total + total // 8
-        # src: c10/cuda/CUDACachingAllocator.cpp:1088-1090 numSegments
-        return (reserve + page - 1) // page
+        return rules.va_reserve_pages(total, page)
 
-    def _find_expandable_block(self, stream: int, pool: _Pool, size: int) -> _Block | None:
+    def _find_expandable_block(self, stream: int, pool: BlockPool, size: int) -> Block | None:
         # src: c10/cuda/CUDACachingAllocator.cpp:3490-3548 find_expandable_block
-        def allocatable(b: _Block | None) -> bool:
+        def allocatable(b: Block | None) -> bool:
             return b is not None and not b.allocated and not b.pending
 
-        def has_available_address_space(b: _Block | None) -> bool:
+        def has_available_address_space(b: Block | None) -> bool:
             nbytes = 0
             while nbytes < size and allocatable(b):
                 assert b is not None
@@ -445,7 +298,7 @@ class NativeAllocator(AllocatorPolicy):
         unm = pool.unmapped
         idx = unm.bisect_key_left((stream, 0))
         while idx < len(unm) and unm[idx].stream == stream:
-            c: _Block = unm[idx]
+            c: Block = unm[idx]
             # a free segment may sit right before the lowest unmapped address
             before = c.prev
             if before is not None and allocatable(before):
@@ -453,12 +306,12 @@ class NativeAllocator(AllocatorPolicy):
             if has_available_address_space(c):
                 return c
             idx += 1
-        page = K_SMALL_BUFFER if pool.is_small else self.conf.large_segment_size
-        seg = _Seg(self._fresh_base(0), page, self._va_reserve_pages(page))
+        page = SMALL_SEGMENT_SIZE if pool.is_small else self.conf.large_segment_size
+        seg = ExpandableSegment(self._fresh_base(0), page, self._va_reserve_pages(page))
         # src: c10/cuda/CUDACachingAllocator.cpp:3530-3538 es->size() < size -> nullptr
         if seg.size < size:
             return None
-        self._next_base = seg.base + seg.size + 2 * 1024 * 1024
+        self._next_base = seg.base + seg.size + ADDRESS_ALIGNMENT
         cand = self._new_block(stream, seg.size, pool, seg.base)
         cand.mapped = False
         cand.seg = seg
@@ -466,21 +319,18 @@ class NativeAllocator(AllocatorPolicy):
         pool.unmapped.add(cand)
         return cand
 
-    def _seg_map(self, to_map: _Block, size: int) -> int:
+    def _seg_map(self, to_map: Block, size: int) -> int:
         """``ExpandableSegment::map``: map whole pages covering ``size``; 0 on physical OOM."""
         # src: c10/cuda/CUDACachingAllocator.cpp:538-659 map
         seg = to_map.seg
         assert seg is not None
-        begin = (to_map.addr - seg.base) // seg.page
-        end = (to_map.addr - seg.base + size + seg.page - 1) // seg.page
-        npages = end - begin
+        npages = rules.pages_to_map(to_map.addr - seg.base, size, seg.page)
         avail = self.device.available
         if avail is not None and self.total_allocated + npages * seg.page > avail:
             return 0  # cuMemCreate returned CUDA_ERROR_OUT_OF_MEMORY; pages rolled back
-        seg.mapped_pages += npages
         return npages * seg.page
 
-    def _map_block(self, to_map: _Block, size: int) -> bool:
+    def _map_block(self, to_map: Block, size: int) -> bool:
         # src: c10/cuda/CUDACachingAllocator.cpp:3550-3623 map_block
         assert not to_map.mapped and size <= to_map.size
         mapped_size = self._seg_map(to_map, size)
@@ -504,7 +354,7 @@ class NativeAllocator(AllocatorPolicy):
         self._try_merge_blocks(to_map, to_map.next, pool)
         pool.insert(to_map)
         self.total_allocated += mapped_size
-        self._bump("reserved", pool.is_small, mapped_size)
+        self._bump(Stat.RESERVED, pool, mapped_size)
         self.num_device_alloc += 1
         self._emit(
             EventKind.SEGMENT_MAP,
@@ -515,7 +365,7 @@ class NativeAllocator(AllocatorPolicy):
         )
         return True
 
-    def _try_allocate_expandable_block(self, stream: int, pool: _Pool, size: int) -> _Block | None:
+    def _try_allocate_expandable_block(self, stream: int, pool: BlockPool, size: int) -> Block | None:
         # src: c10/cuda/CUDACachingAllocator.cpp:3625-3662 try_allocate_expandable_block
         cand = self._find_expandable_block(stream, pool, size)
         if cand is None:
@@ -558,13 +408,13 @@ class NativeAllocator(AllocatorPolicy):
         self._begin_free(block)
         self._free_block(block)
 
-    def _begin_free(self, block: _Block) -> None:
+    def _begin_free(self, block: Block) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:2560-2575 free_locked (allocated=false; stats)
         assert block.allocated and block.pool is not None
         block.allocated = False
-        self._bump("allocated", block.pool.is_small, -block.size)
+        self._bump(Stat.ALLOCATED, block.pool, -block.size)
 
-    def _free_block(self, block: _Block) -> None:
+    def _free_block(self, block: Block) -> None:
         """Move a block into the pool of cached free blocks, merging with free neighbours."""
         # src: c10/cuda/CUDACachingAllocator.cpp:3664-3740 free_block
         pool = block.pool
@@ -583,11 +433,11 @@ class NativeAllocator(AllocatorPolicy):
             net_blocks += 1
             net_size += block.size
         if block.seg is None:
-            self._bump("inactive_split", pool.is_small, net_size)
-        self._bump("active", pool.is_small, -original_block_size)
-        self._bump("requested", pool.is_small, -requested_size)
+            self._bump(Stat.INACTIVE_SPLIT, pool, net_size)
+        self._bump(Stat.ACTIVE, pool, -original_block_size)
+        self._bump(Stat.REQUESTED, pool, -requested_size)
 
-    def _try_merge_blocks(self, dst: _Block, src: _Block | None, pool: _Pool) -> int:
+    def _try_merge_blocks(self, dst: Block, src: Block | None, pool: BlockPool) -> int:
         """Merge ``src`` into ``dst`` if both are free and equally mapped. Returns bytes merged."""
         # src: c10/cuda/CUDACachingAllocator.cpp:3742-3774 try_merge_blocks
         if src is None or src.allocated or src.pending or dst.mapped != src.mapped:
@@ -633,9 +483,9 @@ class NativeAllocator(AllocatorPolicy):
         self._release_blocks(self.small)
         return True
 
-    def _release_blocks(self, pool: _Pool) -> None:
+    def _release_blocks(self, pool: BlockPool) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:4408-4430 release_blocks
-        to_unmap: list[_Block] = []
+        to_unmap: list[Block] = []
         for block in list(pool.blocks):
             if block.seg is not None:
                 to_unmap.append(block)
@@ -646,13 +496,13 @@ class NativeAllocator(AllocatorPolicy):
             if block.prev is None and block.next is None:
                 self._release_expandable_segment(block)
 
-    def _release_expandable_segment(self, block: _Block) -> None:
+    def _release_expandable_segment(self, block: Block) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:4264-4276 release_expandable_segment
         assert block.pool is not None
         block.pool.unmapped.remove(block)
         self._delete_block(block)
 
-    def _release_block(self, block: _Block) -> None:
+    def _release_block(self, block: Block) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:4278-4328 release_block
         pool = block.pool
         assert pool is not None and block.seg is None
@@ -660,24 +510,22 @@ class NativeAllocator(AllocatorPolicy):
         self.num_segments -= 1
         self._emit(EventKind.SEGMENT_FREE, block.addr, block.size, block.stream)
         self.total_allocated -= block.size
-        self._bump("reserved", pool.is_small, -block.size)
+        self._bump(Stat.RESERVED, pool, -block.size)
         pool.erase(block)
         self._delete_block(block)
 
-    def _unmap_block(self, block: _Block) -> None:
+    def _unmap_block(self, block: Block) -> None:
         # src: c10/cuda/CUDACachingAllocator.cpp:4330-4406 unmap_block
         seg = block.seg
         pool = block.pool
         assert seg is not None and pool is not None
         # src: c10/cuda/CUDACachingAllocator.cpp:662-673 unmap (whole free pages only)
         off = block.addr - seg.base
-        begin = (off + seg.page - 1) // seg.page
-        end = (off + block.size) // seg.page
+        begin, end = rules.whole_pages_inside(off, block.size, seg.page)
         if begin >= end:
             return
         un_addr = seg.base + begin * seg.page
         un_size = (end - begin) * seg.page
-        seg.mapped_pages -= end - begin
         pool.erase(block)
         before_size = un_addr - block.addr
         if before_size > 0:
@@ -700,11 +548,11 @@ class NativeAllocator(AllocatorPolicy):
         self._try_merge_blocks(block, block.next, pool)
         pool.unmapped.add(block)
         self.total_allocated -= un_size
-        self._bump("reserved", pool.is_small, -un_size)
+        self._bump(Stat.RESERVED, pool, -un_size)
         self.num_device_free += 1
         self._emit(EventKind.SEGMENT_UNMAP, un_addr, un_size, block.stream, seg.base)
 
-    def _release_available_cached_blocks(self, p: _Params) -> bool:
+    def _release_available_cached_blocks(self, p: AllocParams) -> bool:
         """Free one (or several) oversize cached blocks big enough for ``p``."""
         # src: c10/cuda/CUDACachingAllocator.cpp:4161-4216 release_available_cached_blocks
         if self.conf.max_split_size == (1 << 64) - 1:
@@ -751,7 +599,7 @@ class NativeAllocator(AllocatorPolicy):
         reclaimed = 0
         pool = self.large
 
-        def gc_count(b: _Block) -> int:
+        def gc_count(b: Block) -> int:
             return pool.get_free_blocks_call_count - b.gc_base
 
         total_age = 0
@@ -781,11 +629,11 @@ class NativeAllocator(AllocatorPolicy):
 
     def allocated_bytes(self) -> int:
         """PyTorch ``allocated_bytes.all.current``: sum of ``block.size`` of live blocks."""
-        return self.stats_cur["allocated"][0]
+        return self.stats_cur[Stat.ALLOCATED][0]
 
     def requested_live_bytes(self) -> int:
         """PyTorch ``requested_bytes.all.current``."""
-        return self.stats_cur["requested"][0]
+        return self.stats_cur[Stat.REQUESTED][0]
 
     def free_block_sizes(self) -> list[int]:
         """Sizes of cached free blocks (expandable blocks include their unmapped headroom)."""
@@ -794,16 +642,9 @@ class NativeAllocator(AllocatorPolicy):
     def memory_stats(self) -> dict[str, int]:
         """Counters named like ``torch.cuda.memory_stats()`` (aggregate and per pool)."""
         out: dict[str, int] = {}
-        names = {
-            "reserved": "reserved_bytes",
-            "allocated": "allocated_bytes",
-            "active": "active_bytes",
-            "requested": "requested_bytes",
-            "inactive_split": "inactive_split_bytes",
-        }
-        for k, nm in names.items():
+        for stat in Stat:
             for i, scope in enumerate(("all", "small_pool", "large_pool")):
-                out[f"{nm}.{scope}.current"] = self.stats_cur[k][i]
+                out[f"{stat.value}_bytes.{scope}.current"] = self.stats_cur[stat][i]
         out["num_ooms"] = self.num_ooms
         out["num_alloc_retries"] = self.num_alloc_retries
         out["segment.all.current"] = self.num_segments
@@ -832,7 +673,7 @@ class NativeAllocator(AllocatorPolicy):
             assert h.pool is not None
             blocks: list[tuple[int, int, str]] = []
             off = 0
-            cur: _Block | None = h
+            cur: Block | None = h
             while cur is not None and cur.mapped:
                 state = (
                     "active_allocated"
@@ -916,10 +757,10 @@ class NativeAllocator(AllocatorPolicy):
             if b.mapped:
                 total += b.size
         assert total == self.total_allocated, (total, self.total_allocated)
-        assert alloc == self.stats_cur["allocated"][0]
-        assert active == self.stats_cur["active"][0], (active, self.stats_cur["active"][0])
-        assert requested == self.stats_cur["requested"][0]
-        assert inactive_split == self.stats_cur["inactive_split"][0]
+        assert alloc == self.stats_cur[Stat.ALLOCATED][0]
+        assert active == self.stats_cur[Stat.ACTIVE][0], (active, self.stats_cur[Stat.ACTIVE][0])
+        assert requested == self.stats_cur[Stat.REQUESTED][0]
+        assert inactive_split == self.stats_cur[Stat.INACTIVE_SPLIT][0]
         for pool in (self.small, self.large):
             for b in pool.blocks:
                 assert b.mapped and not b.allocated and not b.pending
@@ -944,17 +785,17 @@ class NativeAllocator(AllocatorPolicy):
         for (is_large, stream), runs in by_key.items():
             self._restore_expandable(is_large, stream, runs)
 
-    def _restore_block_state(self, blk: _Block, state: str, requested: int) -> None:
+    def _restore_block_state(self, blk: Block, state: str, requested: int) -> None:
         pool = blk.pool
         assert pool is not None
         if state == "inactive":
             return
         blk.requested = requested
-        self._bump("active", pool.is_small, blk.size)
-        self._bump("requested", pool.is_small, requested)
+        self._bump(Stat.ACTIVE, pool, blk.size)
+        self._bump(Stat.REQUESTED, pool, requested)
         if state == "active_allocated":
             blk.allocated = True
-            self._bump("allocated", pool.is_small, blk.size)
+            self._bump(Stat.ALLOCATED, pool, blk.size)
             self._live[self._next_handle] = blk
             self._next_handle += 1
         elif state == "active_pending_free":
@@ -967,9 +808,9 @@ class NativeAllocator(AllocatorPolicy):
     def _restore_plain(self, seg: InitialSegment) -> None:
         pool = self.large if seg.is_large else self.small
         counter = self._fresh_counter()
-        prev: _Block | None = None
+        prev: Block | None = None
         addr = seg.address
-        chain: list[tuple[_Block, str, int]] = []
+        chain: list[tuple[Block, str, int]] = []
         for ib in seg.blocks:
             blk = self._new_block(seg.stream, ib.size, pool, addr)
             blk.counter = counter
@@ -981,9 +822,9 @@ class NativeAllocator(AllocatorPolicy):
         if total != seg.total_size:
             raise ValueError("initial segment blocks do not sum to total_size")
         self.total_allocated += total
-        self._bump("reserved", pool.is_small, total)
+        self._bump(Stat.RESERVED, pool, total)
         self.num_segments += 1
-        self._next_base = max(self._next_base, addr + 2 * 1024 * 1024)
+        self._next_base = max(self._next_base, addr + ADDRESS_ALIGNMENT)
         for blk, state, req in chain:
             if state == "inactive":
                 pool.insert(blk)
@@ -992,18 +833,18 @@ class NativeAllocator(AllocatorPolicy):
         if len(chain) > 1:
             for blk, state, _ in chain:
                 if state == "inactive":
-                    self._bump("inactive_split", pool.is_small, blk.size)
+                    self._bump(Stat.INACTIVE_SPLIT, pool, blk.size)
 
     def _restore_expandable(self, is_large: bool, stream: int, runs: list[InitialSegment]) -> None:
         pool = self.large if is_large else self.small
-        page = self.conf.large_segment_size if is_large else K_SMALL_BUFFER
+        page = self.conf.large_segment_size if is_large else SMALL_SEGMENT_SIZE
         base = runs[0].address
-        seg = _Seg(base, page, self._va_reserve_pages(page))
+        seg = ExpandableSegment(base, page, self._va_reserve_pages(page))
         counter = self._fresh_counter()
-        self._next_base = max(self._next_base, base + seg.size + 2 * 1024 * 1024)
-        prev: _Block | None = None
+        self._next_base = max(self._next_base, base + seg.size + ADDRESS_ALIGNMENT)
+        prev: Block | None = None
         cursor = base
-        chain: list[tuple[_Block, str, int]] = []
+        chain: list[tuple[Block, str, int]] = []
 
         def add_unmapped(upto: int) -> None:
             nonlocal prev, cursor
@@ -1027,9 +868,8 @@ class NativeAllocator(AllocatorPolicy):
                 chain.append((blk, ib.state, ib.requested_size))
                 prev = blk
                 cursor += ib.size
-            seg.mapped_pages += sum(ib.size for ib in run.blocks) // page
             self.total_allocated += sum(ib.size for ib in run.blocks)
-            self._bump("reserved", pool.is_small, sum(ib.size for ib in run.blocks))
+            self._bump(Stat.RESERVED, pool, sum(ib.size for ib in run.blocks))
         add_unmapped(base + seg.size)
         for blk, state, req in chain:
             if state == "inactive":
@@ -1039,4 +879,4 @@ class NativeAllocator(AllocatorPolicy):
 
 register_policy("pytorch_native")(NativeAllocator)
 
-__all__ = ["DEFAULT_LARGE_SEGMENT_SIZE", "NativeAllocator"]
+__all__ = ["NativeAllocator", "Stat"]

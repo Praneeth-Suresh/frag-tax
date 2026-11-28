@@ -12,20 +12,15 @@ import logging
 import re
 from dataclasses import dataclass, field, replace
 
+from frag_tax.sim.constants import (
+    DEFAULT_LARGE_SEGMENT_SIZE,
+    LARGE_SEGMENT_THRESHOLD,
+    ROUNDUP_INTERVALS,
+    ROUNDUP_START,
+)
 from frag_tax.units import UINT64_MAX, MiB
 
 log = logging.getLogger(__name__)
-
-# src: c10/core/AllocatorConfig.h:15-23 kSmallBuffer
-K_SMALL_BUFFER = 2097152  # "small" allocations are packed in 2 MiB blocks
-K_MIN_BLOCK_SIZE = 512  # all sizes are rounded to at least 512 bytes
-K_SMALL_SIZE = 1048576  # largest "small" allocation is 1 MiB
-K_MIN_LARGE_ALLOC = 10485760  # allocations between 1 and 10 MiB may use the large segment size
-K_ROUND_LARGE = 2097152  # round up large allocations to 2 MiB
-# src: c10/core/AllocatorConfig.cpp:12-17 kRoundUpPowerOfTwoIntervals
-K_ROUNDUP_INTERVALS = 16
-K_ROUNDUP_START = 1 * MiB
-DEFAULT_LARGE_SEGMENT_SIZE = 20 * MiB  # src: c10/core/AllocatorConfig.h:338 large_segment_size_{20971520}
 
 #: Keys that PyTorch's CUDA parser accepts but that do not change the simulated byte counts.
 #: They are parsed and recorded in :attr:`AllocConf.ignored` so nothing is silently dropped.
@@ -81,7 +76,7 @@ class AllocConf:
     max_split_size: int = UINT64_MAX
     max_non_split_rounding_size: int = DEFAULT_LARGE_SEGMENT_SIZE
     garbage_collection_threshold: float = 0.0
-    roundup_power2_divisions: tuple[int, ...] = (0,) * K_ROUNDUP_INTERVALS
+    roundup_power2_divisions: tuple[int, ...] = (0,) * ROUNDUP_INTERVALS
     expandable_segments: bool = False
     large_segment_size: int = DEFAULT_LARGE_SEGMENT_SIZE
     per_process_memory_fraction: float | None = None
@@ -96,9 +91,9 @@ class AllocConf:
         """Number of power-of-two divisions that apply to a request of ``size`` bytes."""
         # src: c10/core/AllocatorConfig.cpp:72-87 roundup_power2_divisions
         log_size = size.bit_length() - 1
-        interval_start = K_ROUNDUP_START.bit_length() - 1
+        interval_start = ROUNDUP_START.bit_length() - 1
         index = log_size - interval_start if log_size > interval_start else 0
-        index = min(index, K_ROUNDUP_INTERVALS - 1)
+        index = min(index, ROUNDUP_INTERVALS - 1)
         return self.roundup_power2_divisions[index]
 
     def to_string(self) -> str:
@@ -206,7 +201,7 @@ class _Cursor:
 def _parse_roundup(cur: _Cursor, i: int) -> tuple[int, list[int]]:
     """Parse ``roundup_power2_divisions`` (list or legacy scalar form). Returns (index, values)."""
     # src: c10/core/AllocatorConfig.cpp:136-203 parseRoundUpPower2Divisions
-    vals = [0] * K_ROUNDUP_INTERVALS
+    vals = [0] * ROUNDUP_INTERVALS
     cur.expect(i + 1, ":")
     i += 2
     if cur.at(i) == "[":
@@ -223,13 +218,13 @@ def _parse_roundup(cur: _Cursor, i: int) -> tuple[int, list[int]]:
                     "For roundups, the divisions has to be power of 2 or 0 to disable roundup"
                 )
             if cur.t[value_index] == ">":
-                for j in range(last_index + 1, K_ROUNDUP_INTERVALS):
+                for j in range(last_index + 1, ROUNDUP_INTERVALS):
                     vals[j] = value
             else:
                 boundary = cur.size_t(value_index)
                 if boundary & (boundary - 1) or boundary == 0:
                     raise AllocConfError("For roundups, the intervals have to be power of 2")
-                index = min(max(boundary.bit_length() - 1, 0), K_ROUNDUP_INTERVALS - 1)
+                index = min(max(boundary.bit_length() - 1, 0), ROUNDUP_INTERVALS - 1)
                 if first_value:
                     for j in range(index):
                         vals[j] = value
@@ -246,7 +241,7 @@ def _parse_roundup(cur: _Cursor, i: int) -> tuple[int, list[int]]:
         value = cur.size_t(i)
         if value == 0 or value & (value - 1):
             raise AllocConfError("For roundups, the divisions has to be power of 2")
-        vals = [value] * K_ROUNDUP_INTERVALS
+        vals = [value] * ROUNDUP_INTERVALS
     return i, vals
 
 
@@ -272,13 +267,13 @@ def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
         if toks[i] == "large_segment_size_mb":
             cur.expect(i + 1, ":")
             mb = cur.size_t(i + 2)
-            if not mb > K_MIN_LARGE_ALLOC // MiB:
+            if not mb > LARGE_SEGMENT_THRESHOLD // MiB:
                 raise AllocConfError("large_segment_size_mb must be > 10 MB")
             large_seg = mb * MiB
     max_split = UINT64_MAX
     non_split = large_seg
     gc = 0.0
-    vals: list[int] = [0] * K_ROUNDUP_INTERVALS
+    vals: list[int] = [0] * ROUNDUP_INTERVALS
     expandable = False
     fraction: float | None = None
     ignored: list[str] = []

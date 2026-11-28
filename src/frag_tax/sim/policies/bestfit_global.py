@@ -8,8 +8,9 @@ the pool and stream split. Stream safety is ignored on purpose: this is a what-i
 
 from __future__ import annotations
 
+from frag_tax.sim.blocks import BlockPool
 from frag_tax.sim.config import AllocConf, DeviceModel
-from frag_tax.sim.native import NativeAllocator, _Pool
+from frag_tax.sim.native import NativeAllocator
 from frag_tax.sim.policy import Handle, register_policy
 
 
@@ -23,7 +24,7 @@ class BestFitGlobal(NativeAllocator):
         super().__init__(conf, device)
         self.large = self.small  # one pool object for every size
 
-    def _pool_for(self, size: int) -> _Pool:
+    def _pool_for(self, rounded_size: int) -> BlockPool:
         return self.small
 
     def malloc(self, size: int, stream: int, t: int = 0) -> Handle:

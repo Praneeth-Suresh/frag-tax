@@ -69,8 +69,9 @@ def corpus() -> dict[str, Trace]:
     for kind in synthetic.KINDS:
         out[f"synthetic_{kind}"] = synthetic.make(kind, 1)
     out["example_training"] = read_trace(ROOT / "examples" / "synthetic_training.ftrace")
-    out["recorded_fsdp"] = record_with_native(synthetic.fsdp_like(layers=4, iters=3), "expandable_segments:True",
-                                              checkpoint_every=50)
+    out["recorded_fsdp"] = record_with_native(
+        synthetic.fsdp_like(layers=4, iters=3), "expandable_segments:True", checkpoint_every=50
+    )
     return out
 
 
@@ -79,11 +80,17 @@ def fingerprint_replay(trace: Trace, spec: str, capacity: int | None) -> dict[st
     pol = create_policy(spec, device=dev) if dev else create_policy(spec)
     res = replay(trace, pol, ReplayOptions(frag_samples=25, on_oom="skip", private_pools="skip"))
     fp: dict[str, Any] = {
-        "reserved": _h(res.reserved), "allocated": _h(res.allocated), "requested": _h(res.requested),
+        "reserved": _h(res.reserved),
+        "allocated": _h(res.allocated),
+        "requested": _h(res.requested),
         "frag": _h(zip(res.frag_free_bytes, res.frag_largest_free, strict=True)),
-        "peak_reserved": res.peak_reserved, "peak_allocated": res.peak_allocated,
-        "peak_requested": res.peak_requested, "peak_event_index": res.peak_event_index,
-        "first_oom": res.first_oom_index, "n_oom": res.n_oom, "final_reserved": res.final_reserved,
+        "peak_reserved": res.peak_reserved,
+        "peak_allocated": res.peak_allocated,
+        "peak_requested": res.peak_requested,
+        "peak_event_index": res.peak_event_index,
+        "first_oom": res.first_oom_index,
+        "n_oom": res.n_oom,
+        "final_reserved": res.final_reserved,
         "stats": json.loads(json.dumps(res.policy_stats, sort_keys=True, default=str)),
     }
     if isinstance(pol, NativeAllocator):
@@ -96,22 +103,33 @@ def compute() -> dict[str, Any]:
     for path in sorted((ROOT / "tests" / "data" / "known_answer").glob("*.json")):
         doc = json.loads(path.read_text())
         sim, rows = run_script(doc["conf"], parse_size(doc["capacity"]), doc["ops"])
-        result["known_answer"][path.stem] = {"rows": _h(json.dumps(r, sort_keys=True) for r in rows),
-                                             "layout": _h(json.dumps(sim.layout(), default=str)),
-                                             "events": _h(f"{e.kind}:{e.size}:{e.stream}" for e in sim.drain_events())}
+        result["known_answer"][path.stem] = {
+            "rows": _h(json.dumps(r, sort_keys=True) for r in rows),
+            "layout": _h(json.dumps(sim.layout(), default=str)),
+            "events": _h(f"{e.kind}:{e.size}:{e.stream}" for e in sim.drain_events()),
+        }
     for name, tr in corpus().items():
         for spec in POLICIES:
             for cap in (None, 600 * MiB):
                 result["replay"][f"{name}|{spec}|{cap}"] = fingerprint_replay(tr, spec, cap)
         inst = Instance.from_trace(tr, lambda s: -(-max(s, 1) // 512) * 512)
         pk = best_packing(inst)
-        result["bounds"][name] = {"lb0": lb0(inst), "pack_peak": pk.peak, "method": pk.method,
-                                  "n": len(inst.items), "offsets": _h(pk.offsets)}
+        result["bounds"][name] = {
+            "lb0": lb0(inst),
+            "pack_peak": pk.peak,
+            "method": pk.method,
+            "n": len(inst.items),
+            "offsets": _h(pk.offsets),
+        }
         an = analyze_trace(tr, name, list(DEFAULT_POLICIES), use_solver=False)
         result["analysis"][name] = [{k: v for k, v in r.items() if k != "replay_seconds"} for r in an.rows]
         if name.startswith(("recorded", "example")):
             conf = tr.meta.get("alloc_conf", "")
             res = replay(tr, NativeAllocator(conf), ReplayOptions(validate=True))
-            result["validate"][name] = {"ok": res.mismatch is None, "checked": res.checkpoints_checked,
-                                        "peak": res.peak_reserved}
-    return json.loads(json.dumps(result, default=str))
+            result["validate"][name] = {
+                "ok": res.mismatch is None,
+                "checked": res.checkpoints_checked,
+                "peak": res.peak_reserved,
+            }
+    out: dict[str, Any] = json.loads(json.dumps(result, default=str))
+    return out
