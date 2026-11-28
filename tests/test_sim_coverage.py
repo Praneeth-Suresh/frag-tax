@@ -9,12 +9,13 @@ import pytest
 import frag_tax.sim.policies  # noqa: F401
 from frag_tax.sim.blocks import Stat
 from frag_tax.sim.config import DeviceModel
-from frag_tax.sim.engine import ReplayOptions, replay, trace_segments
+from frag_tax.sim.engine import ReplayOptions, replay
 from frag_tax.sim.native import NativeAllocator
 from frag_tax.sim.policies.learned import LearnedPlanAllocator, find_period, solve_cyclic_plan
 from frag_tax.sim.policies.offline_packer import alloc_order_items
 from frag_tax.sim.policy import AllocatorPolicy, OutOfMemory, create_policy
 from frag_tax.sim.record import record_with_native
+from frag_tax.sim.validate import trace_segments
 from frag_tax.trace.builder import TraceBuilder
 from frag_tax.trace.schema import Event, EventKind, InitialBlock, InitialSegment, Trace
 from frag_tax.units import MiB

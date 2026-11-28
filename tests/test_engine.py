@@ -9,10 +9,11 @@ import pytest
 
 import frag_tax.sim.policies  # noqa: F401
 from frag_tax.sim.config import DeviceModel
-from frag_tax.sim.engine import ReplayError, ReplayOptions, _sync_inferred_mask, replay
+from frag_tax.sim.engine import ReplayError, ReplayOptions, replay
 from frag_tax.sim.native import NativeAllocator
 from frag_tax.sim.policy import create_policy
 from frag_tax.sim.record import record_with_native
+from frag_tax.sim.trace_inference import sync_inferred_mask as _sync_inferred_mask
 from frag_tax.trace import synthetic
 from frag_tax.trace.builder import TraceBuilder
 from frag_tax.trace.schema import Checkpoint, Event, EventKind, InitialBlock, InitialSegment, Trace
