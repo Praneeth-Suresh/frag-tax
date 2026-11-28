@@ -143,7 +143,9 @@ def compare(
 
 @app.command()
 def report(
-    traces: Annotated[list[Path], typer.Argument(help="trace dirs, or directories containing them")],
+    traces: Annotated[
+        list[Path] | None, typer.Argument(help="trace dirs, or directories containing them")
+    ] = None,
     out: Annotated[Path, typer.Option(help="output directory")] = Path("report"),
     capacity: Annotated[str | None, typer.Option()] = None,
     policy: Annotated[list[str] | None, typer.Option("--policy", "-p")] = None,
@@ -155,7 +157,7 @@ def report(
     from frag_tax.analysis.pipeline import DEFAULT_POLICIES, run_pipeline
     from frag_tax.slurm.sweep import load_manifest, manifest_trace_dirs
 
-    dirs = list(traces)
+    dirs = list(traces or [])
     if sweep:
         dirs += manifest_trace_dirs(load_manifest(sweep))
     if not dirs:

@@ -189,3 +189,19 @@ def test_cli_capture_smoke(tmp_path: Path) -> None:
 def test_cli_verbose_flag_and_help() -> None:
     assert runner.invoke(app, ["--verbose", "bounds", "--help"]).exit_code == 0
     assert "submit" in runner.invoke(app, ["--help"]).output
+
+
+def test_report_accepts_a_sweep_manifest_without_positional_traces(tmp_path: Path, small: Path) -> None:
+    """Regression: docs say ``ftax report --sweep MANIFEST``; it used to demand a positional trace."""
+    import json
+    import shutil
+
+    run = tmp_path / "run0"
+    run.mkdir()
+    shutil.copytree(small, run / "trace_rank0.ftrace")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"manifest_version": 1, "entries": [{"out_dir": str(run)}]}))
+    out = tmp_path / "rep"
+    r = runner.invoke(app, ["report", "--sweep", str(manifest), "--out", str(out), "--no-solver", "--no-plots"])
+    assert r.exit_code == 0, r.output
+    assert "trace_rank0.ftrace" in (out / "report.md").read_text()
