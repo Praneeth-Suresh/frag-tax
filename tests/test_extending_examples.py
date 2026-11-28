@@ -44,7 +44,7 @@ def test_new_policy_registers_and_replays() -> None:
 
 @given(tr=traces(max_events=30))
 def test_new_policy_respects_the_lower_bound(tr: Trace) -> None:
-    from frag_tax.analysis.pipeline import _round512
+    from frag_tax.analysis.bounds_summary import round512 as _round512
 
     if "first_fit_arena" not in available_policies():
         load("first_fit_policy")

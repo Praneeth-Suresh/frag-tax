@@ -127,7 +127,7 @@ def bounds(
     no_solver: Annotated[bool, typer.Option(help="skip the MIP window bound")] = False,
 ) -> None:
     """Print the lower bounds and the best feasible packing for a trace."""
-    from frag_tax.analysis.pipeline import compute_bounds
+    from frag_tax.analysis.bounds_summary import compute_bounds
     from frag_tax.trace.io import read_trace
 
     b = compute_bounds(read_trace(trace), use_solver=not no_solver)

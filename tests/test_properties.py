@@ -11,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 import frag_tax.sim.policies  # noqa: F401
-from frag_tax.analysis.pipeline import _round512
+from frag_tax.analysis.bounds_summary import round512 as _round512
 from frag_tax.bounds.instance import Instance
 from frag_tax.bounds.lower import lb0, lb_granule
 from frag_tax.bounds.packing import best_packing, verify_packing

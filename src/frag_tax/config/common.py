@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -92,7 +91,3 @@ class WorkloadBase(Strict):
     capture: CaptureConfig = Field(default_factory=CaptureConfig)
     alloc: AllocSettings = Field(default_factory=AllocSettings)
     slurm: SlurmSettings = Field(default_factory=SlurmSettings)
-
-
-JsonDict = dict[str, Any]
-SmokeKind = Literal["tiny_llama"]

@@ -442,16 +442,13 @@ class NativeAllocator(AllocatorPolicy):
         assert pool is not None
         original_block_size = block.size
         requested_size = block.requested
-        net_blocks = 0
-        net_size = 0
+        net_size = 0  # change of inactive_split bytes (the C++ also counts blocks; we only report bytes)
         for cand in (block.prev, block.next):
             subsumed = self._try_merge_blocks(block, cand, pool)
             if subsumed > 0:
-                net_blocks -= 1
                 net_size -= subsumed
         pool.insert(block)
         if block.is_split():
-            net_blocks += 1
             net_size += block.size
         if block.seg is None:
             self._bump(Stat.INACTIVE_SPLIT, pool, net_size)

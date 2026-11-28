@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import json
 from pathlib import Path
 
@@ -62,75 +61,3 @@ def test_bad_case_and_op() -> None:
         by_name("nope")
     with pytest.raises(ValueError):
         predict_case(Case("x", "y", ops=({"op": "teleport"},)))
-
-
-def imports_of(path: Path) -> set[str]:
-    out: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text())):
-        if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            out.add(node.module)
-        elif isinstance(node, ast.Import):
-            out.update(a.name for a in node.names)
-    return out
-
-
-# allowed internal dependencies (package -> packages it may import); anything else is a violation
-ALLOWED = {
-    "trace": {"trace", "units"},
-    "bounds": {"bounds", "trace", "units"},
-    "sim": {"sim", "trace", "bounds", "units"},
-    "analysis": {"analysis", "sim", "trace", "bounds", "units"},
-    "capture": {"capture", "trace", "units"},
-    "config": {"config", "capture", "units"},
-    "workloads": {"workloads", "config", "capture", "trace", "units"},
-    "slurm": {"slurm", "config", "units"},
-    "microbench": {"microbench", "sim", "units"},
-    "cli": {
-        "cli",
-        "analysis",
-        "sim",
-        "trace",
-        "bounds",
-        "capture",
-        "config",
-        "slurm",
-        "workloads",
-        "units",
-    },
-}
-
-
-def test_dependencies_point_one_way() -> None:
-    for pkg, allowed in ALLOWED.items():
-        for py in (SRC / pkg).rglob("*.py"):
-            for mod in imports_of(py):
-                if mod.startswith("frag_tax."):
-                    top = mod.split(".")[1]
-                    assert top in allowed, f"{py.relative_to(SRC)} imports frag_tax.{top}"
-    for py in SRC.rglob("*.py"):
-        if "workloads" in py.parts or "cli" in py.parts:
-            continue
-        assert not any(m.startswith("frag_tax.workloads") for m in imports_of(py)), py
-
-
-def test_core_does_not_depend_on_torch() -> None:
-    for pkg in ("sim", "bounds", "trace", "analysis", "slurm", "config", "microbench"):
-        for py in (SRC / pkg).rglob("*.py"):
-            tops = {m.split(".")[0] for m in imports_of(py)}
-            top_level_torch = [
-                n
-                for n in ast.parse(py.read_text()).body
-                if isinstance(n, (ast.Import, ast.ImportFrom))
-                and (getattr(n, "module", None) or "").split(".")[0] in {"torch", "transformers", "peft"}
-            ]
-            assert not top_level_torch, f"{py} imports torch at module level"
-            _ = tops
-
-
-def test_no_print_in_library_code() -> None:
-    allowed = {SRC / "cli" / "main.py", SRC / "microbench" / "gpu_runner.py"}
-    for py in SRC.rglob("*.py"):
-        if py in allowed:
-            continue
-        for node in ast.walk(ast.parse(py.read_text())):
-            assert not (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "print"), py

@@ -9,13 +9,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from frag_tax.analysis.pipeline import (
-    DEFAULT_POLICIES,
-    analyze_trace,
-    collect_traces,
-    compute_bounds,
-    run_pipeline,
-)
+from frag_tax.analysis.bounds_summary import compute_bounds
+from frag_tax.analysis.pipeline import DEFAULT_POLICIES, analyze_trace, collect_traces, run_pipeline
 from frag_tax.analysis.report import render_report
 from frag_tax.cli.main import app, parse_bytes
 from frag_tax.sim.config import DeviceModel
