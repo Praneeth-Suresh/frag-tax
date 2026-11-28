@@ -166,3 +166,15 @@ def test_entry_point_and_dispatch(tmp_path: Path) -> None:
     assert rc == 0 and (out / "trace_rank0.ftrace" / "events.parquet").exists()
     cfg = smoke_cfg("lora_swap", tmp_path, n_adapters=2)
     assert run_workload(cfg).workload == "lora_swap"
+
+
+def test_keep_resident_zero_is_rejected_and_empty_replay_is_an_error(tmp_path: Path) -> None:
+    """Regression: keep_resident=0 was accepted but one adapter always stayed; empty replay divided by 0."""
+    with pytest.raises(ValidationError):
+        parse_config({"workload": "lora_swap", "keep_resident": 0})
+    with pytest.raises(ValidationError):
+        LengthDist(kind="replay", replay_lengths=[])
+    f = tmp_path / "empty.txt"
+    f.write_text("\n")
+    with pytest.raises(ValueError, match="no lengths"):
+        sample_lengths(LengthDist(kind="replay", replay_path=f), 3, 0)

@@ -39,6 +39,8 @@ def sample_lengths(dist: LengthDist, n: int, seed: int) -> list[int]:
     if lengths is None:
         assert dist.replay_path is not None
         lengths = [int(x) for x in Path(dist.replay_path).read_text().split()]
+        if not lengths:
+            raise ValueError(f"{dist.replay_path} contains no lengths")
     return [min(hi, max(lo, lengths[i % len(lengths)])) for i in range(n)]
 
 
