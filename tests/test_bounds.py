@@ -251,7 +251,7 @@ def test_offline_packer_without_free_completed_still_ends_at_the_free() -> None:
     assert replay_offline(b.build()) == 10 * MiB
 
 
-def test_offline_packer_completes_pending_initial_blocks_when_the_trace_says_so() -> None:
+def test_offline_packer_ends_pending_initial_blocks_when_the_trace_shows_the_completion() -> None:
     from frag_tax.sim.policies.offline_packer import alloc_order_items
 
     seg = InitialSegment(
@@ -270,4 +270,100 @@ def test_offline_packer_completes_pending_initial_blocks_when_the_trace_says_so(
     first = alloc_order_items(done)[0]
     assert (first.start, first.end) == (0, 1)  # completion is event 1
     unrecorded = alloc_order_items(t)[0]
-    assert (unrecorded.start, unrecorded.end) == (0, 0)  # completion not recorded: as before
+    assert (unrecorded.start, unrecorded.end) == (
+        0,
+        len(t.events),
+    )  # never completed in the trace: held to the end
+
+
+# -- traces as the real converter produces them: empty_cache() drops the FREE_COMPLETED rows it caused -----------------------
+def converted_trace_with_empty_cache() -> Trace:
+    """A 10 MiB block freed with ``record_stream`` (pending), completed by the synchronize inside a tagged
+    ``empty_cache()``, then an 18 MiB tensor. ``snapshot_to_events`` drops the completion row, so only the
+    ``EMPTY_CACHE`` event says the block was released; ``record_with_native`` would have written it."""
+    from frag_tax.capture.convert import snapshot_to_events
+
+    def row(action: str, addr: int, size: int, t: int, tag: str = "") -> dict[str, object]:
+        return {"action": action, "addr": addr, "size": size, "stream": 0, "time_us": t, "user_metadata": tag}
+
+    x, y = 0x1000_0000, 0x2000_0000
+    raw = [
+        row("segment_alloc", x, 10 * MiB, 1),
+        row("alloc", x, 10 * MiB, 1),
+        row("free_requested", x, 10 * MiB, 2),
+        row("free_completed", x, 10 * MiB, 3, "ftax:empty_cache"),
+        row("segment_free", x, 10 * MiB, 3, "ftax:empty_cache"),
+        row("segment_alloc", y, 18 * MiB, 4),
+        row("alloc", y, 18 * MiB, 4),
+        row("free_requested", y, 18 * MiB, 5),
+        row("free_completed", y, 18 * MiB, 5),
+    ]
+    events, _ = snapshot_to_events({"device_traces": [raw]})
+    assert (
+        EventKind.EMPTY_CACHE in {e.kind for e in events}
+        and [e.kind for e in events].count(EventKind.FREE_COMPLETED) == 1
+    )
+    return Trace(events=events)
+
+
+def test_empty_cache_completes_pending_frees_in_the_feasible_packing() -> None:
+    """Regression: the 10 MiB block stayed alive to the end of the trace, so ``best_found`` was 28 MiB and
+    the offline policy's overhead 55% for a trace whose two tensors never coexist (18 MiB suffices)."""
+    from frag_tax.analysis.bounds_summary import compute_bounds
+    from frag_tax.sim.engine import ReplayOptions, replay
+    from frag_tax.sim.policies.offline_packer import OfflinePacker, alloc_order_items
+
+    tr = converted_trace_with_empty_cache()
+    bs = compute_bounds(tr, use_solver=False)
+    assert bs.headline == 18 * MiB and bs.best_found == 18 * MiB  # the largest tensor alone
+    items = alloc_order_items(tr)
+    assert [(it.start, it.end) for it in items] == [
+        (1, 4),
+        (6, 8),
+    ]  # the first ends at the EMPTY_CACHE event (4)
+    assert replay(tr, OfflinePacker(), ReplayOptions(frag_samples=0)).peak_reserved == 18 * MiB
+    done = Instance.from_trace(tr, free_at="completed")
+    assert [(it.start, it.end) for it in done.items] == [(1, 4), (6, 8)]
+
+
+def test_empty_cache_only_completes_blocks_whose_free_was_requested() -> None:
+    from frag_tax.sim.policies.offline_packer import alloc_order_items
+
+    b = TraceBuilder()
+    b.alloc("live", 4 * MiB)  # never freed: still live after the empty_cache
+    b.alloc("pending", 4 * MiB)
+    b.free_requested("pending")
+    b.empty_cache()
+    b.free_completed("pending")  # the program's own completion comes later in a synthetic trace
+    tr = b.build()
+    live, pending = alloc_order_items(tr)
+    assert live.end == len(tr.events)  # untouched by empty_cache
+    assert pending.end == 3  # the EMPTY_CACHE event; the later completion does not extend it
+    inst = Instance.from_trace(tr, free_at="completed")
+    assert sorted((it.start, it.end) for it in inst.items) == [
+        (0, 5),
+        (1, 3),
+    ]  # events: 0,1 alloc; 2 free; 3 empty; 4 done
+
+
+def test_pending_initial_blocks_need_a_recorded_completion_to_end() -> None:
+    """A block pending at record start whose completion the trace never shows is held to the horizon (the
+    packing must not assume the stream finished); the same convention as the completed-mode instance."""
+    from frag_tax.sim.policies.offline_packer import alloc_order_items
+
+    seg = InitialSegment(
+        100,
+        2 * MiB,
+        0,
+        False,
+        False,
+        (InitialBlock(512, 100, "active_pending_free"), InitialBlock(MiB, 0, "inactive")),
+    )
+    b = TraceBuilder()
+    b.alloc("x", 5)
+    t = b.build()
+    t.initial = [seg]
+    assert alloc_order_items(t)[0].end == len(t.events)
+    assert Instance.from_trace(t, free_at="completed").items[0].end == len(t.events)
+    t.events.append(Event(9, EventKind.EMPTY_CACHE, 0, 0, 0))
+    assert alloc_order_items(t)[0].end == 1  # released by the empty_cache event

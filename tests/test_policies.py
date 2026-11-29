@@ -15,7 +15,7 @@ from frag_tax.sim.policies.size_classes import size_class
 from frag_tax.sim.policy import OutOfMemory, create_policy
 from frag_tax.trace import synthetic
 from frag_tax.trace.builder import TraceBuilder
-from frag_tax.trace.schema import EventKind, InitialBlock, InitialSegment, Trace
+from frag_tax.trace.schema import Event, EventKind, InitialBlock, InitialSegment, Trace
 from frag_tax.units import KiB, MiB
 
 
@@ -243,8 +243,10 @@ def test_offline_packer_oom_and_items() -> None:
     assert len(items) == 2
 
 
-def test_offline_items_end_pending_initial_blocks_at_time_zero() -> None:
-    """Regression: a block freed before recording (pending) must not stay alive to the trace end."""
+def test_offline_items_hold_pending_initial_blocks_until_their_completion_is_seen() -> None:
+    """A block freed before recording is pending: the lower bounds may treat it as already gone (the
+    earliest any allocator could reuse it), but a packing that must be feasible cannot assume the stream
+    finished. It is held until a ``FREE_COMPLETED`` or ``EMPTY_CACHE`` (which synchronizes) ends it."""
     seg = InitialSegment(
         100,
         2 * MiB,
@@ -262,8 +264,13 @@ def test_offline_items_end_pending_initial_blocks_at_time_zero() -> None:
     t = b.build()
     t.initial = [seg]
     items = alloc_order_items(t)
-    assert (items[0].start, items[0].end) == (0, 0)
-    assert items[1].end == len(t.events)
+    assert (items[0].start, items[0].end) == (0, len(t.events))  # pending, completion never recorded
+    assert items[1].end == len(t.events)  # allocated at record start, never freed
+    t.events.append(Event(9, EventKind.EMPTY_CACHE, 0, 0, 0))
+    items = alloc_order_items(t)
+    assert items[0].end == 1 and items[1].end == len(
+        t.events
+    )  # the empty_cache completes the pending one only
 
 
 def test_bestfit_global_lists_each_free_block_once() -> None:
