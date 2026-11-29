@@ -448,6 +448,45 @@ def prefetch(
         raise typer.Exit(1) from e
 
 
+@app.command("verify-traces")
+def verify_traces(
+    roots: Annotated[list[Path], typer.Argument(help="directory (or .ftrace) to search for traces")],
+    manifest: Annotated[
+        Path | None, typer.Option(help="a sweep manifest: also check every promised trace exists")
+    ] = None,
+    require_checksums: Annotated[
+        bool, typer.Option(help="treat a trace without SHA256SUMS as a failure")
+    ] = False,
+) -> None:
+    """Check copied traces: all files present, SHA256SUMS match, the schema loads and validates.
+
+    Exit status 1 when any trace has a problem, when none are found, or when the manifest promises
+    traces that are missing.
+    """
+    from frag_tax.trace.verify import verify_manifest, verify_tree
+
+    reports = [r for root in roots for r in verify_tree(root, require_checksums=require_checksums)]
+    bad = 0
+    for r in reports:
+        if r.ok:
+            typer.echo(f"OK    {r.path}  ({r.n_events} events, checksums {r.checksums})")
+        else:
+            bad += 1
+            typer.echo(f"FAIL  {r.path}")
+            for problem in r.problems:
+                typer.echo(f"        - {problem}")
+        for w in r.warnings:
+            typer.echo(f"        ! {w}")
+    problems = verify_manifest(manifest, roots[0]) if manifest else []
+    for p in problems:
+        typer.echo(f"FAIL  manifest: {p}")
+    if not reports:
+        typer.echo("FAIL  no .ftrace directories found under: " + ", ".join(str(r) for r in roots))
+    typer.echo(f"{len(reports) - bad}/{len(reports)} traces intact")
+    if bad or problems or not reports:
+        raise typer.Exit(1)
+
+
 @app.command()
 def capture(
     workload: Annotated[str, typer.Argument()],

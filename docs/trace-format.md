@@ -8,6 +8,7 @@ A trace is a directory, conventionally `<name>.ftrace/`:
 | `events.parquet` | one row per allocator event |
 | `initial.parquet` | one row per block of the allocator state when recording started |
 | `checkpoints.parquet` | `memory_stats()` readings at known points (optional, may be empty) |
+| `SHA256SUMS` | sha256 of the four files above, in `sha256sum -c` format; written by every `write_trace`, checked by `ftax verify-traces` |
 
 Parquet (zstd) keeps multi-million-event traces compact, loads column-wise, and is readable from
 any language. The schema is versioned in `meta.json` and in the Parquet schema metadata; readers

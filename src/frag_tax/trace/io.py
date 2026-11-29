@@ -6,10 +6,12 @@ Layout of ``<name>.ftrace/``::
     events.parquet     one row per event (columns documented in docs/trace-format.md)
     initial.parquet    one row per block of the initial allocator state
     checkpoints.parquet  memory_stats() readings (optional)
+    SHA256SUMS         sha256 of the four files above, in ``sha256sum -c`` format (see verify_checksums)
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,57 @@ from frag_tax.trace.schema import (
     Trace,
 )
 from frag_tax.trace.validate import TraceError, check_schema_version, validate_trace
+
+TRACE_FILES = ("meta.json", "events.parquet", "initial.parquet", "checkpoints.parquet")
+CHECKSUM_FILE = "SHA256SUMS"
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_checksums(directory: str | Path) -> Path:
+    """Write ``SHA256SUMS`` for the trace files in ``directory`` (``sha256sum -c`` compatible)."""
+    d = Path(directory)
+    lines = [f"{_sha256(d / name)}  {name}" for name in TRACE_FILES if (d / name).is_file()]
+    out = d / CHECKSUM_FILE
+    out.write_text("\n".join(lines) + "\n")
+    return out
+
+
+def verify_checksums(directory: str | Path) -> list[str] | None:
+    """Compare the files of a trace directory with its ``SHA256SUMS``.
+
+    Returns the problems found (empty list: all files match), or ``None`` when the directory has no
+    checksum file (a trace written before checksums existed).
+    """
+    d = Path(directory)
+    sums = d / CHECKSUM_FILE
+    if not sums.is_file():
+        return None
+    problems = []
+    listed = set()
+    for line in sums.read_text().splitlines():
+        digest, _, name = line.partition("  ")
+        if not digest or not name:
+            problems.append(f"malformed line in {CHECKSUM_FILE}: {line!r}")
+            continue
+        listed.add(name)
+        f = d / name
+        if not f.is_file():
+            problems.append(f"{name}: listed in {CHECKSUM_FILE} but missing")
+        elif _sha256(f) != digest:
+            problems.append(f"{name}: checksum differs (the file changed or was truncated in transfer)")
+    problems += [
+        f"{n}: present but not listed in {CHECKSUM_FILE}"
+        for n in TRACE_FILES
+        if (d / n).is_file() and n not in listed
+    ]
+    return problems
 
 
 def _schema(fields: list[Any], **kw: Any) -> pa.Schema:
@@ -113,6 +166,7 @@ def write_trace(trace: Trace, path: str | Path, *, validate: bool = True) -> Pat
     pq.write_table(pa.table(crow, schema=CHECKPOINT_SCHEMA), out / "checkpoints.parquet")
     meta = {"schema_version": SCHEMA_VERSION, **trace.meta}
     (out / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True, default=str))
+    write_checksums(out)
     return out
 
 
