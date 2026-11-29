@@ -323,6 +323,35 @@ def submit(
     typer.echo(f"submitted job {run_sbatch(entry['script_path'])}")
 
 
+@app.command("check-env")
+def check_env(
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="also write the result to this JSON file")
+    ] = None,
+    continue_on_mismatch: Annotated[
+        bool,
+        typer.Option("--continue-on-mismatch", help="exit 0 even on MISMATCH (the verdict is still printed)"),
+    ] = False,
+    profile: Annotated[Path | None, typer.Option(help=PROFILE_HELP)] = None,
+) -> None:
+    """Compare this node's PyTorch with the version the simulator is pinned to.
+
+    Prints torch, CUDA, driver, GPU, Python, library versions, the allocator settings in effect and the
+    frag-tax commit, then MATCH, MINOR MISMATCH or MISMATCH. Exits 1 on MISMATCH (simulator results
+    must not be trusted) unless --continue-on-mismatch is given.
+    """
+    from frag_tax.cluster.envcheck import Verdict, render_report, run_check, to_dict
+
+    prof = _load_profile(profile)
+    facts, cmp, expected = run_check(prof.expected)
+    typer.echo(render_report(facts, cmp, expected))
+    if json_out:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(json.dumps(to_dict(facts, cmp, expected), indent=2) + "\n")
+    if cmp.verdict is Verdict.MISMATCH and not continue_on_mismatch:
+        raise typer.Exit(1)
+
+
 @app.command()
 def capture(
     workload: Annotated[str, typer.Argument()],
