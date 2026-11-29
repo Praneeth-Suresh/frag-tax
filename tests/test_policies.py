@@ -71,7 +71,8 @@ def test_size_classes_slabs_chunks_and_oom_retry() -> None:
     with pytest.raises(OutOfMemory):
         p.malloc(9 * MiB, 0)
     assert p.drain_events()[-1].kind is EventKind.OOM
-    assert sum(p.free_block_sizes()) >= 0
+    # the failed 9 MiB request first released the idle slabs (retry), leaving only the live 6 MiB chunk
+    assert p.reserved_bytes() == 6 * MiB and p.stats()["idle_slabs"] == 0 and p.free_block_sizes() == []
 
 
 def test_size_classes_slab_reuse_across_classes() -> None:
@@ -139,7 +140,7 @@ def test_cyclic_plan_places_wrapping_items_without_conflict() -> None:
     period = [(0, 4 * MiB, 0), (0, 2 * MiB, 0), (1, 1, 0), (0, 3 * MiB, 0), (1, 2, 0), (1, 1, 0)]
     allocs, offs, arena = solve_cyclic_plan(period)
     assert len(allocs) == 3 and arena >= 4 * MiB
-    assert all(o >= 0 for o in offs)
+    assert all(o >= 0 and o + size <= arena for o, (size, _stream) in zip(offs, allocs, strict=True))
     leak = solve_cyclic_plan([(0, 1024, 0), (0, 2048, 0)])  # never freed in the period: whole cycle
     assert leak[2] == 1024 + 2048
 
@@ -156,7 +157,7 @@ def test_learned_locks_and_serves_from_plan() -> None:
     assert s["locks"] >= 1 and s["hits"] > 0 and s["hit_rate"] > 0.5
     assert s["hits"] + s["fallbacks"] == sum(1 for e in tr.events if e.kind is EventKind.ALLOC)
     assert res.peak_reserved > 0
-    assert sum(pol.free_block_sizes()) >= 0
+    assert sum(pol.free_block_sizes()) <= pol.reserved_bytes() - pol.allocated_bytes()
     pol.empty_cache()
 
 
@@ -263,3 +264,20 @@ def test_offline_items_end_pending_initial_blocks_at_time_zero() -> None:
     items = alloc_order_items(t)
     assert (items[0].start, items[0].end) == (0, 0)
     assert items[1].end == len(t.events)
+
+
+def test_bestfit_global_lists_each_free_block_once() -> None:
+    """Regression: the single shared pool was visited twice (as small and as large), doubling the free
+    bytes of the fragmentation metric. 2 MiB segment, one 512 B block allocated: 2 MiB - 512 B is free."""
+    p = create_policy("bestfit_global")
+    h = p.malloc(100, 0)
+    assert p.free_block_sizes() == [2 * MiB - 512]
+    big = p.malloc(30 * MiB, 0)  # a 30 MiB segment, fully used
+    p.free(h)
+    assert p.free_block_sizes() == [2 * MiB]
+    p.free(big)
+    assert sorted(p.free_block_sizes()) == [2 * MiB, 30 * MiB]
+    res = replay(training_trace(10), create_policy("bestfit_global"), ReplayOptions(frag_samples=20))
+    at = {e: (r, a) for e, r, a in zip(res.event_index, res.reserved, res.allocated, strict=True)}
+    assert res.frag_index
+    assert all(f <= at[i][0] - at[i][1] for i, f in zip(res.frag_index, res.frag_free_bytes, strict=True))

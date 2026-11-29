@@ -658,7 +658,8 @@ class NativeAllocator(AllocatorPolicy):
 
     def free_block_sizes(self) -> list[int]:
         """Sizes of cached free blocks (expandable blocks include their unmapped headroom)."""
-        return [b.size for b in self.small.blocks] + [b.size for b in self.large.blocks]
+        pools = [self.small] if self.large is self.small else [self.small, self.large]  # bestfit_global
+        return [b.size for pool in pools for b in pool.blocks]
 
     def memory_stats(self) -> dict[str, int]:
         """Counters named like ``torch.cuda.memory_stats()`` (aggregate and per pool)."""
