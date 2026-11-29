@@ -11,8 +11,8 @@ request size, per-stream free lists with the exact ordering (stream, size, regis
 address), best fit, block splitting thresholds per pool, coalescing, `max_split_size_mb` and
 `max_non_split_rounding_mb` oversize rules, `garbage_collection_threshold` (when a memory fraction
 is set), the free-and-retry chain (`release_available_cached_blocks`, then `release_cached_blocks`),
-expandable segments (page mapping, unmapping on `empty_cache`, address-space reserve, one segment
-per (pool, stream)), pending frees (`record_stream`) and the synchronize on retry, device capacity
+expandable segments (page mapping, unmapping on `empty_cache`, address-space reserve including
+`expandable_segments_reserve`, one segment per (pool, stream) until its reserve is used up), pending frees (`record_stream`) and the synchronize on retry, device capacity
 and OOM, `empty_cache()`, and restoring an initial allocator state from a snapshot.
 
 ## What is not (v1)
@@ -25,7 +25,7 @@ Each item below is named so it can be added later; none is silently approximated
 | `MemPool` with a custom allocator | same | same, plus a pluggable backing allocator |
 | NCCL memory registration, IPC sharing | their segments appear only as ordinary segments | `_Seg` handle sharing |
 | `backend:cudaMallocAsync` | a different allocator: `UnsupportedConfError` | a new policy |
-| `expandable_segments_reserve*` | parsed and recorded in `AllocConf.ignored`; changes only the address-space reserve | `_va_reserve_pages` |
+| `expandable_segments_reserve_by_class` | parsed and recorded in `AllocConf.ignored`. Reserve classes are attached to streams at run time through an API the trace does not record, so the simulator treats every stream as untagged. The global `expandable_segments_reserve` *is* modelled | `_va_reserve_pages` |
 | `throw_on_cudamalloc_oom`, pinned-host options | recorded, not modelled | n/a |
 | memory outside the allocator (CUDA context, cuBLAS workspace, NCCL buffers) | reported separately via `DeviceModel.non_allocator_bytes`, never folded into fragmentation | n/a |
 | thread interleaving | the trace is one total order | n/a |
@@ -91,22 +91,25 @@ fails if it is stale and another checks each range and anchor against `refs/pyto
 | `frag_tax/sim/blocks.py:130` | BlockPool | [`c10/cuda/CUDACachingAllocator.cpp` L204-221](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L204-L221) |
 | `frag_tax/sim/blocks.py:142` | insert_into_blocks | [`c10/cuda/CUDACachingAllocator.cpp` L297-304](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L297-L304) |
 | `frag_tax/sim/blocks.py:148` | erase_from_blocks | [`c10/cuda/CUDACachingAllocator.cpp` L306-311](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L306-L311) |
-| `frag_tax/sim/config.py:92` | roundup_power2_divisions | [`c10/core/AllocatorConfig.cpp` L72-87](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L72-L87) |
-| `frag_tax/sim/config.py:129` | ConfigTokenizer | [`c10/core/AllocatorConfig.h` L33-55](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L33-L55) |
-| `frag_tax/sim/config.py:158` | checkToken (returns bool; C++ ignores it) | [`c10/core/AllocatorConfig.h` L63-66](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L63-L66) |
-| `frag_tax/sim/config.py:164` | toSizeT (std::stoull) | [`c10/core/AllocatorConfig.h` L68-71](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L68-L71) |
-| `frag_tax/sim/config.py:171` | toDouble (std::stod) | [`c10/core/AllocatorConfig.h` L73-76](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L73-L76) |
-| `frag_tax/sim/config.py:178` | toBool (only the exact strings True / False) | [`c10/core/AllocatorConfig.h` L78-91](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L78-L91) |
-| `frag_tax/sim/config.py:187` | skipKey | [`c10/core/AllocatorConfig.h` L98-120](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L98-L120) |
-| `frag_tax/sim/config.py:203` | parseRoundUpPower2Divisions | [`c10/core/AllocatorConfig.cpp` L136-203](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L136-L203) |
-| `frag_tax/sim/config.py:276` | parseMaxSplitSize | [`c10/core/AllocatorConfig.cpp` L110-127](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L110-L127) |
-| `frag_tax/sim/config.py:283` | parseMaxNonSplitRoundingSize | [`c10/core/AllocatorConfig.cpp` L129-146](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L129-L146) |
-| `frag_tax/sim/config.py:290` | parseGarbageCollectionThreshold | [`c10/core/AllocatorConfig.cpp` L148-159](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L148-L159) |
-| `frag_tax/sim/config.py:304` | parseExpandableSegments | [`c10/core/AllocatorConfig.cpp` L229-236](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L229-L236) |
-| `frag_tax/sim/config.py:311` | parsePerProcessMemoryFraction | [`c10/cuda/CUDAAllocatorConfig.cpp` L166-176](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.cpp#L166-L176) |
-| `frag_tax/sim/config.py:320` | parseAllocatorConfig | [`c10/cuda/CUDAAllocatorConfig.cpp` L30-73](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.cpp#L30-L73) |
-| `frag_tax/sim/config.py:342` | parseArgs (large_segment_size_mb first) | [`c10/core/AllocatorConfig.cpp` L267-296](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L267-L296) |
-| `frag_tax/sim/config.py:365` | parseArgs | [`c10/core/AllocatorConfig.cpp` L267-340](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L267-L340) |
+| `frag_tax/sim/config.py:65` | ExpandableSegmentReserveSpec resolveBytes | [`c10/cuda/CUDAAllocatorConfig.h` L29-46](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.h#L29-L46) |
+| `frag_tax/sim/config.py:81` | parseReserveSpec | [`c10/cuda/CUDAAllocatorConfig.cpp` L229-255](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.cpp#L229-L255) |
+| `frag_tax/sim/config.py:143` | roundup_power2_divisions | [`c10/core/AllocatorConfig.cpp` L72-87](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L72-L87) |
+| `frag_tax/sim/config.py:182` | ConfigTokenizer | [`c10/core/AllocatorConfig.h` L33-55](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L33-L55) |
+| `frag_tax/sim/config.py:211` | checkToken (returns bool; C++ ignores it) | [`c10/core/AllocatorConfig.h` L63-66](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L63-L66) |
+| `frag_tax/sim/config.py:217` | toSizeT (std::stoull) | [`c10/core/AllocatorConfig.h` L68-71](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L68-L71) |
+| `frag_tax/sim/config.py:224` | toDouble (std::stod) | [`c10/core/AllocatorConfig.h` L73-76](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L73-L76) |
+| `frag_tax/sim/config.py:231` | toBool (only the exact strings True / False) | [`c10/core/AllocatorConfig.h` L78-91](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L78-L91) |
+| `frag_tax/sim/config.py:240` | skipKey | [`c10/core/AllocatorConfig.h` L98-120](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L98-L120) |
+| `frag_tax/sim/config.py:256` | parseRoundUpPower2Divisions | [`c10/core/AllocatorConfig.cpp` L136-203](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L136-L203) |
+| `frag_tax/sim/config.py:330` | parseMaxSplitSize | [`c10/core/AllocatorConfig.cpp` L110-127](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L110-L127) |
+| `frag_tax/sim/config.py:337` | parseMaxNonSplitRoundingSize | [`c10/core/AllocatorConfig.cpp` L129-146](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L129-L146) |
+| `frag_tax/sim/config.py:344` | parseGarbageCollectionThreshold | [`c10/core/AllocatorConfig.cpp` L148-159](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L148-L159) |
+| `frag_tax/sim/config.py:358` | parseExpandableSegments | [`c10/core/AllocatorConfig.cpp` L229-236](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L229-L236) |
+| `frag_tax/sim/config.py:365` | parsePerProcessMemoryFraction | [`c10/cuda/CUDAAllocatorConfig.cpp` L166-176](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.cpp#L166-L176) |
+| `frag_tax/sim/config.py:374` | parseExpandableSegmentsReserve | [`c10/cuda/CUDAAllocatorConfig.cpp` L257-270](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.cpp#L257-L270) |
+| `frag_tax/sim/config.py:383` | parseAllocatorConfig | [`c10/cuda/CUDAAllocatorConfig.cpp` L30-73](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.cpp#L30-L73) |
+| `frag_tax/sim/config.py:406` | parseArgs (large_segment_size_mb first) | [`c10/core/AllocatorConfig.cpp` L267-296](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L267-L296) |
+| `frag_tax/sim/config.py:429` | parseArgs | [`c10/core/AllocatorConfig.cpp` L267-340](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L267-L340) |
 | `frag_tax/sim/constants.py:11` | kSmallBuffer | [`c10/core/AllocatorConfig.h` L15-23](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L15-L23) |
 | `frag_tax/sim/constants.py:26` | kRoundUpPowerOfTwoIntervals | [`c10/core/AllocatorConfig.cpp` L12-17](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L12-L17) |
 | `frag_tax/sim/constants.py:32` | growableReserveBytes | [`c10/cuda/CUDACachingAllocator.cpp` L418-438](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L418-L438) |
@@ -153,10 +156,11 @@ fails if it is stale and another checks each range and anchor against `refs/pyto
 | `frag_tax/sim/rules.py:70` | should_split | [`c10/cuda/CUDACachingAllocator.cpp` L3837-3855](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L3837-L3855) |
 | `frag_tax/sim/rules.py:79` | oversize rules | [`c10/cuda/CUDACachingAllocator.cpp` L3915-3922](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L3915-L3922) |
 | `frag_tax/sim/rules.py:96` | setMemoryFraction (fraction < 1.0, std::round) | [`c10/cuda/CUDACachingAllocator.cpp` L2699-2710](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L2699-L2710) |
-| `frag_tax/sim/rules.py:104` | growableReserveBytes | [`c10/cuda/CUDACachingAllocator.cpp` L418-438](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L418-L438) |
-| `frag_tax/sim/rules.py:106` | numSegments | [`c10/cuda/CUDACachingAllocator.cpp` L1088-1090](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L1088-L1090) |
-| `frag_tax/sim/rules.py:112` | map | [`c10/cuda/CUDACachingAllocator.cpp` L538-559](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L538-L559) |
-| `frag_tax/sim/rules.py:118` | unmap (whole free pages only) | [`c10/cuda/CUDACachingAllocator.cpp` L662-673](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L662-L673) |
+| `frag_tax/sim/rules.py:108` | growableReserveBytes | [`c10/cuda/CUDACachingAllocator.cpp` L418-458](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L418-L458) |
+| `frag_tax/sim/rules.py:111` | clamp_reserve_bytes | [`c10/cuda/CUDAAllocatorConfig.h` L125-133](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDAAllocatorConfig.h#L125-L133) |
+| `frag_tax/sim/rules.py:113` | numSegments | [`c10/cuda/CUDACachingAllocator.cpp` L1088-1090](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L1088-L1090) |
+| `frag_tax/sim/rules.py:119` | map | [`c10/cuda/CUDACachingAllocator.cpp` L538-559](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L538-L559) |
+| `frag_tax/sim/rules.py:125` | unmap (whole free pages only) | [`c10/cuda/CUDACachingAllocator.cpp` L662-673](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L662-L673) |
 <!-- rule-table:end -->
 
 ## Open questions (need a cluster to settle)

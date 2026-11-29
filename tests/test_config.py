@@ -68,9 +68,9 @@ def test_divisions_for_uses_log2_interval_of_the_size() -> None:
 
 def test_ignored_keys_are_recorded_not_dropped() -> None:
     c = parse_alloc_conf(
-        "pinned_use_background_threads:True,expandable_segments_reserve:[a:1],max_split_size_mb:50"
+        "pinned_use_background_threads:True,expandable_segments_reserve_by_class:[a:1],max_split_size_mb:50"
     )
-    assert set(c.ignored) == {"pinned_use_background_threads", "expandable_segments_reserve"}
+    assert set(c.ignored) == {"pinned_use_background_threads", "expandable_segments_reserve_by_class"}
     assert c.max_split_size == 50 * MiB
 
 
@@ -96,7 +96,7 @@ def test_ignored_keys_are_recorded_not_dropped() -> None:
         "per_process_memory_fraction:2",
         "garbage_collection_threshold:x",
         "backend:foo",
-        "expandable_segments_reserve:[a:1",
+        "expandable_segments_reserve_by_class:[a:1",
         "max_split_size_mb:50 max_split_size_mb:60",
     ],
 )
@@ -162,3 +162,43 @@ def test_device_model() -> None:
 def test_fmt_bytes() -> None:
     assert fmt_bytes(512) == "512 B" and fmt_bytes(3 * MiB) == "3.00 MiB"
     assert fmt_bytes(2**50).endswith("TiB")
+
+
+@pytest.mark.parametrize(
+    ("value", "is_fraction", "number"),
+    [
+        ("0.5", True, 0.5),
+        ("40G", False, 40.0),
+        ("40g", False, 40.0),
+        ("1e-1", True, 0.1),
+        ("+2G", False, 2.0),
+    ],
+)
+def test_expandable_segments_reserve_is_parsed(value: str, is_fraction: bool, number: float) -> None:
+    """``parseReserveSpec`` (CUDAAllocatorConfig.cpp:229-255): a trailing G is GiB, otherwise a fraction."""
+    spec = parse_alloc_conf(f"expandable_segments_reserve:{value}").expandable_segments_reserve
+    assert spec is not None and spec.is_fraction is is_fraction and spec.value == number
+    assert parse_alloc_conf(parse_alloc_conf(f"expandable_segments_reserve:{value}").to_string()) == (
+        parse_alloc_conf(f"expandable_segments_reserve:{value}")
+    )
+
+
+@pytest.mark.parametrize("value", ["0", "-0.5", "abc", "inf", "nan", "G", "1_0", "0.5GG", "0x10"])
+def test_invalid_expandable_segments_reserve_keeps_the_default(
+    value: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A malformed or non-positive value is a warning, not an error, and leaves the reserve unset."""
+    conf = parse_alloc_conf(f"expandable_segments_reserve:{value}")
+    assert conf.expandable_segments_reserve is None
+    assert "expandable-segment reserve" in caplog.text
+
+
+def test_reserve_by_class_is_recorded_as_not_modelled() -> None:
+    conf = parse_alloc_conf("expandable_segments_reserve_by_class:[decode:0.25,prefill:40G]")
+    assert conf.expandable_segments_reserve is None and "expandable_segments_reserve_by_class" in conf.ignored
+
+
+def test_unclosed_list_of_an_ignored_key_is_an_error() -> None:
+    """``skipKey`` asserts on a missing ``]`` (AllocatorConfig.h:98-120)."""
+    with pytest.raises(AllocConfError, match="closing bracket"):
+        parse_alloc_conf("expandable_segments_reserve_by_class:[a:1")

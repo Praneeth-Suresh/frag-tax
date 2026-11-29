@@ -71,3 +71,20 @@ def test_allowed_memory_maximum_without_a_device_size_or_fraction() -> None:
     assert rules.allowed_memory_maximum(None, 100) is None
     assert rules.allowed_memory_maximum(0.5, None) is None
     assert rules.allowed_memory_maximum(0.999, 1000) == 999
+
+
+def test_va_reserve_follows_expandable_segments_reserve() -> None:
+    """``growableReserveBytes`` (CUDACachingAllocator.cpp:418-458) with a global reserve: the reserve is
+    ``resolveBytes`` (CUDAAllocatorConfig.h:33-46) capped at 9/8 of the device (``clamp_reserve_bytes``)."""
+    total, page = 80 * GiB, 20 * MiB
+    assert rules.va_reserve_pages(total, page) == 4608  # 90 GiB / 20 MiB, the default
+    quarter = parse_alloc_conf("expandable_segments_reserve:0.25").expandable_segments_reserve
+    assert rules.va_reserve_pages(total, page, quarter) == 1024  # 20 GiB / 20 MiB
+    assert rules.va_reserve_pages(total, 2 * MiB, quarter) == 10240
+    two_gib = parse_alloc_conf("expandable_segments_reserve:2G").expandable_segments_reserve
+    assert rules.va_reserve_pages(total, page, two_gib) == 103  # ceil(2048 MiB / 20 MiB)
+    huge = parse_alloc_conf("expandable_segments_reserve:200G").expandable_segments_reserve
+    assert rules.va_reserve_pages(total, page, huge) == 4608  # capped at the full 90 GiB reserve
+    sat = parse_alloc_conf("expandable_segments_reserve:1e30G").expandable_segments_reserve
+    assert sat is not None and sat.resolve_bytes(total) == 2**64 - 1  # saturates, then the cap applies
+    assert rules.va_reserve_pages(total, page, sat) == 4608

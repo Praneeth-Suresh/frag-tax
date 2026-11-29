@@ -448,3 +448,23 @@ def test_load_initial_state_requires_fresh_allocator() -> None:
     a.malloc(1, 0)
     with pytest.raises(RuntimeError):
         a.load_initial_state([])
+
+
+def test_expandable_segments_reserve_limits_one_segment() -> None:
+    """Total 1 GiB, reserve 0.1: ``resolveBytes`` = int(0.1 * 2**30) = 107374182 B, so a large-pool segment
+    reserves ceil(107374182 / 20 MiB) = 6 pages = 120 MiB of address space (default: 1.125 GiB)."""
+    conf = "expandable_segments:True,expandable_segments_reserve:0.1"
+    a = mk(conf, cap=GiB)
+    a.malloc(100 * MiB, 0)  # 5 pages of the first segment
+    a.malloc(
+        100 * MiB, 0
+    )  # only 20 MiB of address space left there: a second segment (find_expandable_block)
+    assert a.reserved_bytes() == 200 * MiB and len(a.segments()) == 2
+    with pytest.raises(OutOfMemory):
+        a.malloc(130 * MiB, 0)  # larger than any one segment can ever be: es->size() < size -> OOM
+    assert a.num_ooms == 1 and a.reserved_bytes() == 200 * MiB
+    b = mk("expandable_segments:True", cap=GiB)
+    b.malloc(100 * MiB, 0)
+    b.malloc(100 * MiB, 0)
+    b.malloc(130 * MiB, 0)
+    assert len(b.segments()) == 1 and b.reserved_bytes() == 340 * MiB

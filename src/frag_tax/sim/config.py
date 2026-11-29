@@ -38,10 +38,58 @@ _IGNORED_KEYS = frozenset(
         "graph_capture_record_stream_reuse",
         "pinned_free_catch_all",
         "throw_on_cudamalloc_oom",
-        "expandable_segments_reserve",
+        # per-class reserves apply only to streams tagged at runtime through an API the trace does
+        # not record, so untagged streams (all of them, as far as a trace can tell) are unaffected
         "expandable_segments_reserve_by_class",
     }
 )
+
+
+_RESERVE_NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+@dataclass(frozen=True)
+class ReserveSpec:
+    """``expandable_segments_reserve``: per-segment address-space reserve.
+
+    Attributes:
+        is_fraction: ``True`` for a fraction of ``totalGlobalMem`` (``0.5``), ``False`` for GiB (``40G``).
+        value: The number as written.
+    """
+
+    is_fraction: bool
+    value: float
+
+    def resolve_bytes(self, total_memory: int) -> int:
+        """Bytes this spec stands for on a device of ``total_memory`` bytes (saturating, truncated)."""
+        # src: c10/cuda/CUDAAllocatorConfig.h:29-46 ExpandableSegmentReserveSpec resolveBytes
+        nbytes = self.value * float(total_memory) if self.is_fraction else self.value * float(1 << 30)
+        if nbytes >= float(UINT64_MAX):
+            return UINT64_MAX
+        return int(nbytes)
+
+    def to_token(self) -> str:
+        """The value as it appears in ``PYTORCH_CUDA_ALLOC_CONF``."""
+        return repr(self.value) if self.is_fraction else f"{self.value!r}G"
+
+
+def parse_reserve_spec(token: str) -> ReserveSpec | None:
+    """Parse ``<fraction>`` or ``<n>G``; ``None`` (with a warning) for malformed or non-positive values.
+
+    PyTorch also only warns and keeps its default in that case.
+    """
+    # src: c10/cuda/CUDAAllocatorConfig.cpp:229-255 parseReserveSpec
+    is_gib = token[-1:] in ("G", "g")
+    num = token[:-1] if is_gib else token
+    value = float(num) if _RESERVE_NUMBER.fullmatch(num) else float("nan")
+    if not (value > 0.0 and value != float("inf")):
+        log.warning(
+            "Ignoring invalid expandable-segment reserve value %r in PYTORCH_CUDA_ALLOC_CONF "
+            "(expected a positive, finite fraction like 0.5 or an absolute size like 40G); using default.",
+            token,
+        )
+        return None
+    return ReserveSpec(is_fraction=not is_gib, value=value)
 
 
 class AllocConfError(ValueError):
@@ -69,6 +117,8 @@ class AllocConf:
         large_segment_size: Segment size for 1-10 MiB requests and the page size of large-pool
             expandable segments (``large_segment_size_mb``).
         per_process_memory_fraction: Fraction of device memory the allocator may use, or ``None``.
+        expandable_segments_reserve: Address-space reserve of each expandable segment, or ``None``
+            for the default of 9/8 of device memory.
         ignored: Parsed keys that were accepted but are not modelled.
         raw: The original string.
     """
@@ -80,6 +130,7 @@ class AllocConf:
     expandable_segments: bool = False
     large_segment_size: int = DEFAULT_LARGE_SEGMENT_SIZE
     per_process_memory_fraction: float | None = None
+    expandable_segments_reserve: ReserveSpec | None = None
     ignored: tuple[str, ...] = field(default=(), compare=False)
     raw: str = field(default="", compare=False)
 
@@ -118,6 +169,8 @@ class AllocConf:
             parts.append("expandable_segments:True")
         if self.per_process_memory_fraction is not None:
             parts.append(f"per_process_memory_fraction:{self.per_process_memory_fraction}")
+        if self.expandable_segments_reserve is not None:
+            parts.append(f"expandable_segments_reserve:{self.expandable_segments_reserve.to_token()}")
         return ",".join(parts)
 
 
@@ -256,6 +309,7 @@ class _ParseState:
     roundup: list[int] = field(default_factory=lambda: [0] * ROUNDUP_INTERVALS)
     expandable: bool = False
     fraction: float | None = None
+    reserve: ReserveSpec | None = None
     ignored: list[str] = field(default_factory=list)
 
 
@@ -316,6 +370,15 @@ def _key_memory_fraction(cur: _Cursor, i: int, st: _ParseState) -> int:
     return i
 
 
+def _key_expandable_reserve(cur: _Cursor, i: int, st: _ParseState) -> int:
+    # src: c10/cuda/CUDAAllocatorConfig.cpp:257-270 parseExpandableSegmentsReserve
+    i = _value_index(cur, i)
+    spec = parse_reserve_spec(cur.at(i))
+    if spec is not None:  # a bad value keeps whatever was set before (the default)
+        st.reserve = spec
+    return i
+
+
 def _key_backend(cur: _Cursor, i: int, st: _ParseState) -> int:
     # src: c10/cuda/CUDAAllocatorConfig.cpp:30-73 parseAllocatorConfig
     i = _value_index(cur, i)
@@ -333,6 +396,7 @@ _KEY_PARSERS = {
     "roundup_power2_divisions": _key_roundup,
     "expandable_segments": _key_expandable,
     "per_process_memory_fraction": _key_memory_fraction,
+    "expandable_segments_reserve": _key_expandable_reserve,
     "backend": _key_backend,
 }
 
@@ -395,6 +459,7 @@ def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
         expandable_segments=st.expandable,
         large_segment_size=large_seg,
         per_process_memory_fraction=st.fraction,
+        expandable_segments_reserve=st.reserve,
         ignored=ignored,
         raw=raw,
     )

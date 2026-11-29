@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from frag_tax.sim.blocks import PoolKind
-from frag_tax.sim.config import AllocConf
+from frag_tax.sim.config import AllocConf, ReserveSpec
 from frag_tax.sim.constants import (
     LARGE_ROUNDING,
     LARGE_SEGMENT_THRESHOLD,
@@ -99,10 +99,17 @@ def allowed_memory_maximum(fraction: float | None, total_memory: int | None) -> 
     return math.floor(fraction * float(total_memory) + 0.5)
 
 
-def va_reserve_pages(total_memory: int, page: int) -> int:
-    """Pages of address space reserved per expandable segment (1 1/8 of device memory)."""
-    # src: c10/cuda/CUDACachingAllocator.cpp:418-438 growableReserveBytes
+def va_reserve_pages(total_memory: int, page: int, reserve_spec: ReserveSpec | None = None) -> int:
+    """Pages of address space reserved per expandable segment.
+
+    The default is 1 1/8 of device memory. ``expandable_segments_reserve`` replaces it, capped at
+    that default (every stream in a trace is untagged, so only the global setting applies).
+    """
+    # src: c10/cuda/CUDACachingAllocator.cpp:418-458 growableReserveBytes
     reserve = total_memory + total_memory // VA_RESERVE_EXTRA_DIVISOR
+    if reserve_spec is not None:
+        # src: c10/cuda/CUDAAllocatorConfig.h:125-133 clamp_reserve_bytes
+        reserve = min(reserve_spec.resolve_bytes(total_memory), reserve)
     # src: c10/cuda/CUDACachingAllocator.cpp:1088-1090 numSegments
     return (reserve + page - 1) // page
 

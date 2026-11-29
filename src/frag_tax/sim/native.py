@@ -288,7 +288,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def _va_reserve_pages(self, page: int) -> int:
         total = self.device.total if self.device.total is not None else DEFAULT_TOTAL_MEMORY
-        return rules.va_reserve_pages(total, page)
+        return rules.va_reserve_pages(total, page, self.conf.expandable_segments_reserve)
 
     def _find_expandable_block(self, stream: int, pool: BlockPool, size: int) -> Block | None:
         # src: c10/cuda/CUDACachingAllocator.cpp:3490-3548 find_expandable_block
