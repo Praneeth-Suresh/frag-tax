@@ -5,7 +5,23 @@ Trace schema changes also bump `SCHEMA_VERSION` and are noted here.
 
 ## [Unreleased]
 
-### Fixed
+### Fixed (simulator audit, `cluster-readiness` branch)
+- `per_process_memory_fraction` now sets `allowed_memory_maximum` only below 1.0 and rounds with
+  `std::round`; fraction 1.0 no longer switches garbage collection on.
+- `expandable_segments_reserve` is modelled (address-space reserve per expandable segment).
+- Citation ranges that pointed at the wrong lines were corrected; `tests/test_citations.py` now checks them.
+- The restricted unpickler rejects `bytearray(n)` (memory amplification from a tiny file).
+- `verify_packing` raises `InfeasiblePackingError` instead of using `assert`.
+- Pending (`record_stream`) frees: completions caused by the allocator's synchronize are applied,
+  `empty_cache` completes pending frees for every policy, and an untagged `empty_cache` is replayed for
+  every policy (`record_with_native` writes sync completions like a real trace).
+- `best_found` and `offline_packer` keep blocks until `FREE_COMPLETED`; the FSDP-like offline overhead in
+  the README changes from +0.0% to +13.9%. Lower bounds are unchanged.
+- `bestfit_global.free_block_sizes()` listed every free block twice (fragmentation samples only).
+- Path settings (`run.out_dir`, `slurm.log_dir`, `slurm.venv`) reject quote characters; `--set` also unwraps
+  single quotes; quote-named directories are git-ignored.
+- Tests that passed for the wrong reason (garbage-collection cases with fraction 1.0, `>= 0` on sums) now
+  assert real values; CI runs the whole suite with torch installed; new online-policy prefix property test.
 - `ftax report --sweep` works without a positional trace; sweeps keep the user's job name prefix.
 - Offline packer: pending initial blocks end at time 0 (consistent with the bounds).
 - Overhead plot labels offline policies and tolerates ragged policy sets.

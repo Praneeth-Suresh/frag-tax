@@ -29,7 +29,7 @@ as findings):
 | synthetic trace | PyTorch default | `expandable_segments` | `learned` (online) | offline packer |
 |---|---|---|---|---|
 | training-like | +9.3% | +1.6% | +12.0% | +0.0% |
-| FSDP-like (delayed frees on a 2nd stream) | +30.1% | +21.1% | +30.1% | +0.0% |
+| FSDP-like (delayed frees on a 2nd stream) | +30.1% | +21.1% | +30.1% | +13.9% |
 | inference-like (growing KV caches) | +318.2% | +17.5% | +317.9% | +0.0% |
 | LoRA-like (adapter swapping) | +14.5% | +1.1% | +12.6% | +0.0% |
 
