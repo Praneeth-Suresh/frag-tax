@@ -17,6 +17,7 @@ from frag_tax.bounds.lower import (
     window_items,
 )
 from frag_tax.bounds.packing import (
+    InfeasiblePackingError,
     Packing,
     best_packing,
     pack_in_order,
@@ -127,9 +128,28 @@ def test_every_packer_is_feasible(inst: Instance) -> None:
 
 def test_verify_packing_detects_overlap() -> None:
     inst = Instance((Item(0, 2, 4), Item(1, 3, 4)), 4)
-    with pytest.raises(AssertionError, match="overlaps"):
+    with pytest.raises(InfeasiblePackingError, match="overlaps"):
         verify_packing(inst, [0, 2])
+    with pytest.raises(InfeasiblePackingError, match="offsets"):
+        verify_packing(inst, [0])
+    with pytest.raises(InfeasiblePackingError, match="negative"):
+        verify_packing(inst, [0, -4])
     assert verify_packing(inst, [0, 4]) == 8
+
+
+def test_verify_packing_still_checks_under_python_optimize() -> None:
+    """``python -O`` strips ``assert``; the feasibility check must not depend on it."""
+    import subprocess
+    import sys
+
+    code = (
+        "from frag_tax.bounds.instance import Instance, Item\n"
+        "from frag_tax.bounds.packing import verify_packing\n"
+        "inst = Instance((Item(0, 2, 4), Item(1, 3, 4)), 3)\n"
+        "try:\n    verify_packing(inst, [0, 2])\nexcept ValueError:\n    raise SystemExit(0)\n"
+        "raise SystemExit(1)\n"
+    )
+    assert subprocess.run([sys.executable, "-O", "-c", code], check=False).returncode == 0
 
 
 def test_best_packing_falls_back_to_sweep_for_huge_instances() -> None:

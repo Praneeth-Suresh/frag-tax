@@ -17,6 +17,10 @@ MAX_EXACT_ITEMS = 60_000
 """Above this many items the O(n^2) decreasing-size packers are skipped (sweep packer only)."""
 
 
+class InfeasiblePackingError(ValueError):
+    """Offsets that place two time-overlapping items on overlapping addresses (or are malformed)."""
+
+
 @dataclass(frozen=True)
 class Packing:
     """Offsets for every item of an instance and the resulting peak address."""
@@ -29,11 +33,15 @@ class Packing:
 def verify_packing(inst: Instance, offsets: Sequence[int]) -> int:
     """Check that no two time-overlapping items overlap in address; return the peak.
 
+    Uses a time sweep, so it is ``O(n log n + n * live)``. Raises an exception rather than using
+    ``assert`` so the check also runs under ``python -O``.
+
     Raises:
-        AssertionError: on any conflict. Uses a time sweep, so it is ``O(n log n + n * live)``.
+        InfeasiblePackingError: on any conflict, a negative offset, or a wrong number of offsets.
     """
     items = inst.items
-    assert len(offsets) == len(items)
+    if len(offsets) != len(items):
+        raise InfeasiblePackingError(f"{len(offsets)} offsets for {len(items)} items")
     events = sorted(
         [(it.start, 1, i) for i, it in enumerate(items)] + [(it.end, 0, i) for i, it in enumerate(items)]
     )
@@ -44,8 +52,11 @@ def verify_packing(inst: Instance, offsets: Sequence[int]) -> int:
             live.pop(i, None)
             continue
         lo, hi = offsets[i], offsets[i] + items[i].size
-        for _j, (a, b) in live.items():
-            assert hi <= a or b <= lo, f"item {i} overlaps another live item in address space"
+        if lo < 0:
+            raise InfeasiblePackingError(f"item {i} has a negative offset {lo}")
+        for j, (a, b) in live.items():
+            if not (hi <= a or b <= lo):
+                raise InfeasiblePackingError(f"item {i} overlaps live item {j} in address space")
         live[i] = (lo, hi)
         peak = max(peak, hi)
     return peak
