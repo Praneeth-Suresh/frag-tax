@@ -32,6 +32,8 @@ Trace schema changes also bump `SCHEMA_VERSION` and are noted here.
   every policy (`record_with_native` writes sync completions like a real trace).
 - `best_found` and `offline_packer` keep blocks until `FREE_COMPLETED`; the FSDP-like offline overhead in
   the README changes from +0.0% to +13.9%. Lower bounds are unchanged.
+  An `EMPTY_CACHE` event completes every pending free there too (real traces have no `FREE_COMPLETED`
+  rows for it), and a block pending at record start is held until its completion is seen.
 - `bestfit_global.free_block_sizes()` listed every free block twice (fragmentation samples only).
 - Path settings (`run.out_dir`, `slurm.log_dir`, `slurm.venv`) reject quote characters; `--set` also unwraps
   single quotes; quote-named directories are git-ignored.
