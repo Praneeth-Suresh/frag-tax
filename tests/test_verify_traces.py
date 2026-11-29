@@ -209,3 +209,17 @@ def test_cli_with_a_manifest(tmp_path: Path) -> None:
         and "manifest: r1: expected 2 trace(s)" in res.output
         and "1/1 traces intact" in res.output
     )
+
+
+def test_manifest_reports_leftover_rank_traces(tmp_path: Path) -> None:
+    run = tmp_path / "r1"
+    for rank in (0, 1):
+        write_trace(synthetic.training_like(layers=2, iters=2), run / f"trace_rank{rank}.ftrace")
+    entry = {
+        "run_id": "r1",
+        "workload": "hf_train",
+        "out_dir": str(run),
+        "config": {"slurm": {"nodes": 1, "gpus_per_node": 1}},
+    }
+    (problem,) = verify_manifest(manifest(tmp_path, [entry]))
+    assert "expected 1 trace(s)" in problem and "found 2" in problem and "leftover" in problem

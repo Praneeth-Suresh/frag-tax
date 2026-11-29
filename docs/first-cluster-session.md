@@ -173,6 +173,10 @@ What each good line means:
   operations equal the simulator's prediction. If this says `simulator DIFFERS in N value(s)` (and
   `replay=DIFFERS ...`), the test still passes, because the micro-benchmarks, not this test, are the
   check of the simulator; but **do not start step 5 before step 4 explains the difference**.
+* `replay=error: ...` (with the note `the simulator could not replay a recorded trace`) means the
+  simulator itself failed on the real trace. The test still passes because the device side worked,
+  but this is a simulator bug: send `env-test.json` and the `.ftrace` directories, and treat it like
+  `DIFFERS` (step 4 before step 5).
 * the last line `ENVIRONMENT TEST PASSED`, and exit status 0.
 
 ### The `check-env` verdict
@@ -280,7 +284,7 @@ Send these (they contain no credentials, but look through them before sending):
 | `check-env` says `MISMATCH` | steps 4 and 5 and every sweep | the simulator models another PyTorch; its numbers mean nothing here until [it is re-checked](bumping-pytorch.md) |
 | `check-env` says `MINOR MISMATCH` and the allocator diff shows a changed rule | steps 4 and 5 | the same, for that rule |
 | the environment test ended with `ENVIRONMENT TEST FAILED` (any code) | steps 4 and 5 | the capture pipeline is not known to work on this node |
-| the environment test says `simulator DIFFERS` or `replay=DIFFERS` | step 5 | a rule differs from the device: find it with step 4 first |
+| the environment test says `simulator DIFFERS`, `replay=DIFFERS` or `replay=error` | step 5 | a rule differs from the device, or the simulator cannot replay it: find it with step 4 first |
 | any micro-benchmark case disagrees with `predictions/` | step 5 and every sweep | the simulator is wrong about that rule; fix it (do **not** edit `predictions/` to match the hardware) |
 | `frag-tax validate` reports a mismatch on a real trace | the sweep, and any report built from unvalidated traces | the replay does not reproduce the device |
 | `frag-tax verify-traces` reports a `FAIL` or finds no traces | `validate`, `report`, or any analysis of those traces | the data is incomplete or corrupt |

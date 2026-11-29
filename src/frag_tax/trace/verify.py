@@ -95,8 +95,10 @@ def verify_manifest(manifest_path: str | Path, root: Path | None = None) -> list
         base = root / out.name if root else out
         want = expected_ranks(e)
         got = sorted(p.name for p in base.glob("trace_rank*.ftrace")) if base.is_dir() else []
-        if len(got) < want:
-            problems.append(
-                f"{e.get('run_id', out.name)}: expected {want} trace(s) in {base}, found {len(got)}"
+        if len(got) != want:
+            extra = (
+                " (more than the run produces: a leftover from an earlier run?)" if len(got) > want else ""
             )
+            run = e.get("run_id", out.name)
+            problems.append(f"{run}: expected {want} trace(s) in {base}, found {len(got)}{extra}")
     return problems

@@ -490,3 +490,11 @@ def test_cli_sweep_dry_run_uses_the_profile(tmp_path: Path) -> None:
     )
     assert res.exit_code == 0, res.output
     assert res.output.count("--account=example-account") == 2
+
+
+def test_srun_launcher_requests_one_task_per_gpu_in_the_header() -> None:
+    """Regression (review): the header said --ntasks-per-node=1 while the step ran 4 tasks per node."""
+    text = render_case("profile_fsdp_srun_launcher_ifname")
+    assert "#SBATCH --ntasks-per-node=4" in text and "srun --ntasks-per-node=4" in text
+    torchrun = render_case("profile_fsdp_multi_node")
+    assert "#SBATCH --ntasks-per-node=1" in torchrun  # one torchrun per node

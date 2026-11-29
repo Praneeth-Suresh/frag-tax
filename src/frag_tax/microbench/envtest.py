@@ -573,6 +573,10 @@ def run_driver(
     runner = runner or _run_child
     out_dir.mkdir(parents=True, exist_ok=True)
     started = time.time()
+    for stale in [*out_dir.glob("setting-*.json"), out_dir / REPORT_FILE]:
+        stale.unlink(
+            missing_ok=True
+        )  # a reused directory must not let an old result stand in for a crashed child
     check, failures = check_version(out_dir)
     reports: dict[str, Any] = {}
     for s in settings:
@@ -628,14 +632,18 @@ def render_summary(report: Mapping[str, Any], failures: Sequence[Failure]) -> st
             f"ENVIRONMENT TEST FAILED ({n} problem(s)): run nothing else (see first-cluster-session.md)"
         )
     else:
-        differs = any(
-            s.get("simulator_differences") or str(s.get("replay_check", "")).startswith("DIFFERS")
-            for s in report["settings"].values()
+        checks = [str(s.get("replay_check", "")) for s in report["settings"].values()]
+        differs = any(s.get("simulator_differences") for s in report["settings"].values()) or any(
+            c.startswith("DIFFERS") for c in checks
         )
         lines.append("ENVIRONMENT TEST PASSED")
         if differs:
             lines.append(
                 "note: the simulator differs from the device: run the micro-benchmarks before any workload"
+            )
+        if any(c.startswith("error") for c in checks):
+            lines.append(
+                "note: the simulator could not replay a recorded trace (replay=error): send env-test.json"
             )
     return "\n".join(lines)
 

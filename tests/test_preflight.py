@@ -1015,3 +1015,31 @@ def test_cli_prefetch_errors(world: World, monkeypatch: pytest.MonkeyPatch, tmp_
     monkeypatch.setattr(assets_mod, "HuggingFaceHub", no_hub)
     res = CliRunner().invoke(app, ["prefetch", "--profile", str(world.profile_file()), "--config", str(cfg)])
     assert res.exit_code == 1 and "uv sync --extra gpu" in res.output
+
+
+def test_script_and_python_agree_without_a_default_partition(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression (review): with several partitions and no default the job has no --partition line, so
+    the GPU request cannot be checked against one; bash checked the first partition and could FAIL."""
+    import yaml
+
+    from frag_tax.cluster.profile import load_profile
+
+    bindir = make_fakes(world.tmp)
+    pdict = world.profile_dict()
+    pdict["slurm"] = {**pdict["slurm"], "default_partition": None}
+    pdict["slurm"]["partitions"] = [
+        {"name": "gpu-short", "gpu_type": "h100"},
+        {"name": "gpu", "gpu_type": "a100"},
+    ]
+    path = world.tmp / "nodefault.yaml"
+    path.write_text(yaml.safe_dump(pdict))
+    env = script_env(world.tmp, bindir)
+    sh = parse_report(run_script(env, "--profile", str(path), "--model", "Qwen/Qwen2.5-0.5B").stdout)
+    for k in ("PATH", "FTAX_BASH_FLAGS"):
+        monkeypatch.setenv(k, env[k])
+    monkeypatch.setattr(SystemProbe, "import_module", lambda self, name: (True, "x"))
+    py = statuses(pf.run_preflight(SystemProbe(), load_profile(path), [CACHED]))
+    assert sh["gres"] == py["gres"] == "WARN"
+    assert py == sh

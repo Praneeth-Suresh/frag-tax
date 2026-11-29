@@ -83,6 +83,14 @@ def _partition_name(slurm: SlurmSettings, profile: ClusterProfile) -> str | None
     return part.name if part else None
 
 
+def _tasks_per_node(spec: JobSpec, profile: ClusterProfile) -> int:
+    """One task per GPU for the ``srun`` launcher (each GPU is a Slurm task); else the profile's value."""
+    multi = spec.kind != "single_gpu" and not spec.steps
+    if multi and profile.launch.launcher == "srun":
+        return max(spec.slurm.gpus_per_node, 1)
+    return profile.slurm.ntasks_per_node
+
+
 def _header(spec: JobSpec, profile: ClusterProfile) -> list[str]:
     s = spec.slurm
     part = profile.effective_partition(s)
@@ -92,7 +100,7 @@ def _header(spec: JobSpec, profile: ClusterProfile) -> list[str]:
     lines = [
         f"#SBATCH --job-name={s.job_name}",
         f"#SBATCH --nodes={s.nodes}",
-        f"#SBATCH --ntasks-per-node={profile.slurm.ntasks_per_node}",
+        f"#SBATCH --ntasks-per-node={_tasks_per_node(spec, profile)}",
         f"#SBATCH --cpus-per-task={s.cpus_per_task}",
         f"#SBATCH --time={time}",
         f"#SBATCH --output={log_dir}/%x-%j.out",

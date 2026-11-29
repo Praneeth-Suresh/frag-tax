@@ -10,7 +10,8 @@
 # after --profile overrides the profile.
 #
 #   --account NAME                      Slurm account
-#   --partition NAME[:TYPE[:GPUS[:MAXTIME]]]   a partition to check, repeatable; the first one is the default
+#   --partition NAME[:TYPE[:GPUS[:MAXTIME]]]   a partition to check, repeatable
+#   --default-partition                 the first --partition is the default (implied when only one is given)
 #   --gres-style STYLE                  gpu_type_count (default), gpu_count or gpus_per_node_flag
 #   --module NAME                       environment module to load, repeatable, in order
 #   --venv PATH                         virtualenv to activate
@@ -35,6 +36,7 @@ container_image=""
 min_free_gb=20
 compute_internet="unknown"
 create=0
+default_set=0
 partitions=()
 modules=()
 models=()
@@ -75,6 +77,8 @@ opt("--gres-style", s.get("gres_style"))
 parts = s.get("partitions") or []
 default = s.get("default_partition")
 parts = sorted(parts, key=lambda x: x.get("name") != default)  # the default partition first
+if default and any(x.get("name") == default for x in parts):
+    out.append("--default-partition")
 for x in parts:
     spec = ":".join(str(x.get(k) or "") for k in ("name", "gpu_type", "gpus_per_node", "max_time"))
     opt("--partition", spec.rstrip(":"))
@@ -118,6 +122,7 @@ while [ $# -gt 0 ]; do
     -h | --help) usage; exit 0 ;;
     --account) account="${2:?--account needs a value}"; shift 2 ;;
     --partition) partitions+=("${2:?--partition needs a value}"); shift 2 ;;
+    --default-partition) default_set=1; shift ;;
     --gres-style) gres_style="${2:?}"; shift 2 ;;
     --module) modules+=("${2:?}"); shift 2 ;;
     --venv) venv="${2:?}"; shift 2 ;;
@@ -253,7 +258,7 @@ if [ $slurm_ok -eq 1 ]; then
   done
 
   # the GPU request of the one-GPU job on the default partition
-  if [ ${#partitions[@]} -gt 0 ]; then
+  if [ ${#partitions[@]} -eq 1 ] || { [ ${#partitions[@]} -gt 1 ] && [ "$default_set" -eq 1 ]; }; then
     IFS=: read -r dname dtype _ _ <<<"${partitions[0]}"
     case "$gres_style" in
       gpus_per_node_flag) request="--gpus-per-node=${dtype:+$dtype:}1" ;;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=ftax-fsdp
 #SBATCH --nodes=2
-#SBATCH --ntasks-per-node=1
+#SBATCH --ntasks-per-node=4
 #SBATCH --cpus-per-task=8
 #SBATCH --time=02:00:00
 #SBATCH --output=slurm-logs/%x-%j.out

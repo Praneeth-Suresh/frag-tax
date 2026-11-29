@@ -610,3 +610,23 @@ def test_a_cpu_only_torch_is_named_as_such(tmp_path: Path) -> None:
     assert res.returncode == 1
     assert res.stdout.count("FAIL  cpu_only_torch") == 3 and "no CUDA support" in res.stdout
     assert "version_mismatch" not in res.stdout  # version and commit match the pin: only the build is wrong
+
+
+def test_a_replay_error_is_noted_in_a_passing_summary() -> None:
+    report = {
+        "check_env": {"verdict": "MATCH"},
+        "settings": {"default": {"replay_check": "error: ReplayError: x", "trace_events": 3}},
+    }
+    text = et.render_summary(report, [])
+    assert "ENVIRONMENT TEST PASSED" in text and "replay=error" in text and "could not replay" in text
+
+
+def test_a_reused_output_directory_does_not_pass_a_crashed_child(tmp_path: Path) -> None:
+    write_check_env(tmp_path)
+    et.run_driver(
+        tmp_path, runner=ChildRunner(tmp_path), environ={}
+    )  # a good first run leaves setting-*.json
+    assert (tmp_path / "setting-expandable.json").is_file()
+    report, failures = et.run_driver(tmp_path, runner=ChildRunner(tmp_path, crash={"expandable"}), environ={})
+    assert [(f.code, f.setting) for f in failures] == [("setting_crashed", "expandable")]
+    assert report["settings"]["expandable"]["crashed"] is True
