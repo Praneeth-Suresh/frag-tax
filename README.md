@@ -13,7 +13,9 @@ For each workload it reports a range: `LB <= OPT <= best feasible packing <= PyT
 ## Headline results
 
 Real numbers need GPU traces, which have not been recorded yet (the plan, with pass/fail criteria, is
-in [`docs/validation-on-cluster.md`](docs/validation-on-cluster.md)).
+in [`docs/validation-on-cluster.md`](docs/validation-on-cluster.md); the exact first session, with a
+login-node preflight and a one-minute environment test, is
+[`docs/first-cluster-session.md`](docs/first-cluster-session.md)).
 
 | workload | PyTorch default | `expandable_segments` | best online policy | lower bound |
 |---|---|---|---|---|
@@ -49,7 +51,7 @@ open report/report.md                          # tables, plots/*.png, results.cs
 replays nine policies, computes the bounds, and writes `report.md`, `results.csv`,
 `results.parquet` and three kinds of plots (reserved vs bound over time, overhead by workload and
 policy, fragmentation heatmap). Other commands: `ftax replay`, `bounds`, `compare`, `convert`,
-`synth`, `submit`, `capture` (`ftax --help`).
+`synth`, `submit`, `capture`, and for a cluster `check-env`, `preflight`, `prefetch`, `verify-traces` (`ftax --help`).
 
 ## What is here
 
@@ -69,7 +71,8 @@ policy, fragmentation heatmap). Other commands: `ftax replay`, `bounds`, `compar
 [Background](docs/background/caching-allocator.md) · [Architecture](docs/architecture.md) ·
 [Simulator and rule table](docs/simulator.md) · [Lower bounds](docs/lower-bounds.md) ·
 [Policies](docs/policies.md) · [Workloads](docs/workloads.md) · [Trace format](docs/trace-format.md) ·
-[Running on Slurm](docs/running-on-slurm.md) · [Validation on the cluster](docs/validation-on-cluster.md) ·
+[Running on Slurm](docs/running-on-slurm.md) · [First cluster session](docs/first-cluster-session.md) ·
+[Validation on the cluster](docs/validation-on-cluster.md) · [Bumping the PyTorch pin](docs/bumping-pytorch.md) ·
 [Extending](docs/extending.md) · [Decisions](docs/decisions/index.md) ·
 [Related work](docs/related-work.md). Build locally with `uv run mkdocs serve`.
 

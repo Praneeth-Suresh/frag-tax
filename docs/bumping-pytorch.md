@@ -143,7 +143,7 @@ branch of it.
 
 A green CPU suite shows the simulator matches the *source*. Only the cluster shows it matches
 *CUDA*. On a node with the new PyTorch, run in this order
-(the first cluster session, `docs/first-cluster-session.md`): `ftax check-env` must now say `MATCH`; then the
+([the first cluster session](first-cluster-session.md)): `ftax check-env` must now say `MATCH`; then the
 environment test job; then the micro-benchmarks, whose every case must equal the regenerated
 `predictions/`. If one disagrees, the rule it isolates is the first suspect.
 

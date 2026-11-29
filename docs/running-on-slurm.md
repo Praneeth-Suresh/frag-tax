@@ -56,7 +56,9 @@ uv sync --extra gpu --extra solver          # on a node with network access
 ```
 
 Put the cache and software settings in the profile (`paths.cache_dir`, `software`), not in each
-config.
+config. For a new cluster, do not start with a workload: follow
+[the first cluster session](first-cluster-session.md) (preflight on the login node, prefetch, a
+one-minute environment test, the micro-benchmarks, then one short workload).
 
 ## Submit
 
