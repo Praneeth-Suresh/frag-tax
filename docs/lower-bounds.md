@@ -10,6 +10,13 @@ the driver and serves exactly these requests.
 reuse the bytes. `free_at="completed"` uses `FREE_COMPLETED`; that is valid only for allocators
 bound by the same stream events (it is reported separately, never as the headline).
 
+**Feasible packings use the other end.** `best_found` and the `offline_packer` policy place items by
+`FREE_COMPLETED` lifetimes (`FREE_REQUESTED` only for traces that record no completions): an
+allocator must not hand out a block while another stream may still read it. The chain is therefore
+`LB <= OPT(requested) <= OPT(completed) <= best_found`. Before this was fixed the packing used the
+requested lifetimes and could reuse a block that was still pending, so it was not a packing any
+allocator could follow.
+
 ## LB0: peak live bytes
 
 `LB0 = max_t sum_{i live at t} z_i`.

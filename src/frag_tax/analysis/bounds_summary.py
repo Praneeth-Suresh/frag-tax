@@ -61,6 +61,8 @@ def compute_bounds(trace: Trace, *, use_solver: bool = True, window_items: int =
 
     The headline bound is ``max(granule(LB0_512), window)``; see ADR-0002 for why LB0 on 512 B
     rounded sizes is the fair base (no real allocator can serve a request in fewer bytes).
+    ``best_found`` packs the lifetimes that end when the free *completes*, so it is feasible for an
+    allocator bound by the same stream events.
     """
     inst_req = Instance.from_trace(trace)
     inst = Instance.from_trace(trace, round512)
@@ -76,7 +78,10 @@ def compute_bounds(trace: Trace, *, use_solver: bool = True, window_items: int =
         except RuntimeError as e:
             log.warning("window bound skipped: %s", e)
             status = "no_solver"
-    pk = best_packing(inst)
+    # The bounds above use the earliest possible reuse (FREE_REQUESTED). A packing that an allocator
+    # could follow must keep a block until its stream events completed (FREE_COMPLETED), so the
+    # feasible side uses completed lifetimes: LB <= OPT(requested) <= OPT(completed) <= best_found.
+    pk = best_packing(Instance.from_trace(trace, round512, free_at="completed"))
     headline = max(lg, lb_granule(win, GRANULE) if win else 0)
     return BoundSet(
         l_req,

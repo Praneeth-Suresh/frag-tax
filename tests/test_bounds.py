@@ -196,3 +196,78 @@ def test_window_items_prefers_live_at_peak() -> None:
     picked = window_items(inst, 3)
     assert len(picked) == 3
     assert len(window_items(inst, 10, at=7)) >= 1
+
+
+def _pending_overlap_trace() -> Trace:
+    """``a`` (stream 1) is freed with a ``record_stream`` use; ``b`` is allocated before the free completes."""
+    b = TraceBuilder()
+    b.alloc("a", 10 * MiB, 1)
+    b.free_requested("a")
+    b.alloc("b", 10 * MiB, 0)
+    b.free_completed("a")
+    b.free("b")
+    return b.build()
+
+
+def test_feasible_packing_does_not_reuse_a_block_before_its_free_completes() -> None:
+    """The bound may use FREE_REQUESTED (nobody can reuse earlier), but a packing that an allocator
+    could actually follow must keep ``a``'s bytes until the stream events completed."""
+    from frag_tax.analysis.bounds_summary import compute_bounds
+
+    tr = _pending_overlap_trace()
+    bs = compute_bounds(tr, use_solver=False)
+    assert bs.lb0_rounded == 10 * MiB  # at no instant do the *requested* lifetimes overlap
+    assert bs.headline == 10 * MiB
+    assert bs.best_found == 20 * MiB  # a and b are both held at b's allocation
+    assert bs.headline <= bs.best_found
+
+
+def test_offline_packer_keeps_pending_blocks_until_completed() -> None:
+    from frag_tax.sim.policies.offline_packer import OfflinePacker, alloc_order_items
+
+    tr = _pending_overlap_trace()
+    items = alloc_order_items(tr)
+    assert [(i.start, i.end) for i in items] == [
+        (0, 3),
+        (2, 5),
+    ]  # ends at the FREE_COMPLETED events (3 and 5)
+    res = replay_offline(tr)
+    assert res == 20 * MiB
+    assert not OfflinePacker.online
+
+
+def replay_offline(tr: Trace) -> int:
+    from frag_tax.sim.engine import ReplayOptions, replay
+    from frag_tax.sim.policies.offline_packer import OfflinePacker
+
+    return replay(tr, OfflinePacker(), ReplayOptions(frag_samples=0)).peak_reserved
+
+
+def test_offline_packer_without_free_completed_still_ends_at_the_free() -> None:
+    b = TraceBuilder(completed=False)
+    b.alloc("a", 10 * MiB)
+    b.free("a")
+    b.alloc("b", 10 * MiB)
+    assert replay_offline(b.build()) == 10 * MiB
+
+
+def test_offline_packer_completes_pending_initial_blocks_when_the_trace_says_so() -> None:
+    from frag_tax.sim.policies.offline_packer import alloc_order_items
+
+    seg = InitialSegment(
+        100,
+        2 * MiB,
+        0,
+        False,
+        False,
+        (InitialBlock(512, 100, "active_pending_free"), InitialBlock(MiB, 0, "inactive")),
+    )
+    b = TraceBuilder()
+    b.alloc("x", 5)
+    t = b.build()
+    t.initial = [seg]
+    done = Trace(events=[*t.events, Event(9, EventKind.FREE_COMPLETED, 0, 100, 100)], initial=[seg])
+    first = alloc_order_items(done)[0]
+    assert (first.start, first.end) == (0, 1)  # completion is event 1
+    unrecorded = alloc_order_items(t)[0]
+    assert (unrecorded.start, unrecorded.end) == (0, 0)  # completion not recorded: as before

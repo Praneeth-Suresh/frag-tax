@@ -145,6 +145,8 @@ def test_bounds_chain_and_policies_respect_the_lower_bound(tr: Trace) -> None:
     pk = best_packing(inst)
     assert verify_packing(inst, pk.offsets) == pk.peak
     assert lb <= pk.peak  # LB <= OPT <= best feasible packing
+    done = Instance.from_trace(tr, _round512, free_at="completed")
+    assert lb <= best_packing(done).peak  # the packing an allocator could follow is never below the bound
     assert lb0(Instance.from_trace(tr)) <= lb  # rounding up can only add
     head = lb_granule(lb, 2 * MiB)
     for name in BUILTIN_POLICIES:

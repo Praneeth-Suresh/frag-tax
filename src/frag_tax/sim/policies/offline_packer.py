@@ -23,21 +23,25 @@ MIN_BLOCK = 512
 def alloc_order_items(trace: Trace) -> list[Item]:
     """Items in the order the engine will call ``malloc`` (initial live blocks first).
 
-    Lifetimes end at ``FREE_REQUESTED`` (or the end of the trace); sizes are rounded to 512 B.
+    A block is unusable until its free *completes*, so lifetimes end at ``FREE_COMPLETED`` (at
+    ``FREE_REQUESTED`` for traces that record no completions) or at the end of the trace. Sizes are
+    rounded to 512 B. A block that was already pending when recording started ends at its recorded
+    completion, or at time 0 when the trace never records one (same convention as
+    :meth:`Instance.from_trace`: it completed before any recorded allocation).
     """
 
     def rnd(s: int) -> int:
         return -(-max(s, 1) // MIN_BLOCK) * MIN_BLOCK
 
+    end_kind = EventKind.FREE_COMPLETED if trace.has_free_completed else EventKind.FREE_REQUESTED
+    n = len(trace.events)
     items: list[Item] = []
     open_: dict[int, int] = {}
     for seg in trace.initial:
         a = seg.address
         for b in seg.blocks:
             if b.state != "inactive":
-                # a pending-free block was already freed by the program before recording started
-                # (same convention as Instance.from_trace): its lifetime ends at time 0
-                end = len(trace.events) if b.state == "active_allocated" else 0
+                end = n if b.state == "active_allocated" else 0
                 open_[a] = len(items)
                 items.append(Item(0, end, rnd(b.requested_size or b.size), seg.stream))
             a += b.size
@@ -46,8 +50,8 @@ def alloc_order_items(trace: Trace) -> list[Item]:
             continue
         if e.kind is EventKind.ALLOC:
             open_[e.addr] = len(items)
-            items.append(Item(i, len(trace.events), rnd(e.size), e.stream))
-        elif e.kind is EventKind.FREE_REQUESTED and e.addr in open_:
+            items.append(Item(i, n, rnd(e.size), e.stream))
+        elif e.kind is end_kind and e.addr in open_:
             k = open_.pop(e.addr)
             old = items[k]
             items[k] = Item(old.start, i, old.size, old.stream)
