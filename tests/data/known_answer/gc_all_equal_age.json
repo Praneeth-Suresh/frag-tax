@@ -1,7 +1,7 @@
 {
- "note": "garbage_collection_threshold:0.5 with memory fraction 1.0 of 100MiB. Four cached 20MiB blocks all have age 1 = average, so one GC pass frees all of them.",
- "conf": "garbage_collection_threshold:0.5,per_process_memory_fraction:1.0",
- "capacity": "100MiB",
+ "note": "garbage_collection_threshold:0.5, per_process_memory_fraction:0.5 of 200MiB: allowed_memory_maximum = round(0.5*200MiB) = 100MiB (CUDACachingAllocator.cpp:2699-2710), GC threshold 50MiB (L3945-3947). Each of the 5 large-pool get_free_block calls bumps the age counter (L3871-3875). A-D are freed after the 4th call, so all four have age 1 = the average when F misses: one GC pass frees all 80MiB (L3982-3993) and F is served by a fresh cudaMalloc with no retry. Without GC, 80+30 > 100 would fail and the retry path would count num_alloc_retries=1.",
+ "conf": "garbage_collection_threshold:0.5,per_process_memory_fraction:0.5",
+ "capacity": "200MiB",
  "ops": [
   {
    "op": "alloc",
@@ -60,7 +60,8 @@
    "id": "F",
    "size": "30MiB",
    "reserved": "30MiB",
-   "allocated": "30MiB"
+   "allocated": "30MiB",
+   "num_alloc_retries": 0
   }
  ]
 }

@@ -65,3 +65,9 @@ def test_page_arithmetic() -> None:
 def test_va_reserve_is_nine_eighths_of_the_device_in_pages() -> None:
     assert rules.va_reserve_pages(80 * GiB, 20 * MiB) * 20 * MiB >= 90 * GiB
     assert rules.va_reserve_pages(40 * MiB, 20 * MiB) == 3  # 45 MiB -> 3 pages
+
+
+def test_allowed_memory_maximum_without_a_device_size_or_fraction() -> None:
+    assert rules.allowed_memory_maximum(None, 100) is None
+    assert rules.allowed_memory_maximum(0.5, None) is None
+    assert rules.allowed_memory_maximum(0.999, 1000) == 999

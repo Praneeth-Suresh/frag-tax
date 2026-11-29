@@ -1,7 +1,7 @@
 {
- "note": "Only blocks older than the average age are collected, and the pass stops after it has reclaimed the target: A (age 2) goes; B and C (age 1) stay. D=45MiB gets a 46MiB segment (round to 2MiB) and the 1MiB remainder is not split, so reserved=50+46.",
- "conf": "garbage_collection_threshold:0.5,per_process_memory_fraction:1.0",
- "capacity": "100MiB",
+ "note": "garbage_collection_threshold:0.5, per_process_memory_fraction:0.5 of 200MiB: allowed 100MiB, GC threshold 50MiB. Large-pool get_free_block calls: A=1, B=2, C=3, D=4. A is freed after call 2 (age 4-2=2), B and C after call 3 (age 1). D=45MiB misses; reserved 70 > 50 so target = 20MiB; average age 4/3; only A (age 2) qualifies, and after the pass reclaimed=20 >= target so GC stops (L3971-3993). D gets a 46MiB segment (round to 2MiB, L3857-3865); the 1MiB remainder is not split (needs > 1MiB, L3851-3853): reserved 50+46, allocated 46, no retry.",
+ "conf": "garbage_collection_threshold:0.5,per_process_memory_fraction:0.5",
+ "capacity": "200MiB",
  "ops": [
   {
    "op": "alloc",
@@ -47,7 +47,8 @@
    "id": "D",
    "size": "45MiB",
    "reserved": "96MiB",
-   "allocated": "46MiB"
+   "allocated": "46MiB",
+   "num_alloc_retries": 0
   }
  ]
 }

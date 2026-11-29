@@ -83,10 +83,9 @@ class NativeAllocator(AllocatorPolicy):
         self.num_device_alloc = 0
         self.num_device_free = 0
         self.num_segments = 0
-        frac = self.conf.per_process_memory_fraction
-        total = self.device.total
-        # src: c10/cuda/CUDACachingAllocator.cpp:2689-2712 setMemoryFraction (allowed_memory_maximum)
-        self.allowed_max: int | None = int(frac * total) if frac is not None and total is not None else None
+        self.allowed_max: int | None = rules.allowed_memory_maximum(
+            self.conf.per_process_memory_fraction, self.device.total
+        )
 
     # -- small helpers --------------------------------------------------------------------
     def _after_operation(self) -> None:

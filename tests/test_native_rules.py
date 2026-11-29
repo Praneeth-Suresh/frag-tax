@@ -270,21 +270,59 @@ def test_gc_only_runs_with_a_memory_fraction() -> None:
     assert b.reserved_bytes() == 30 * MiB
 
 
-def test_gc_ignores_split_blocks() -> None:
+@pytest.mark.parametrize(
+    ("conf", "total", "allowed"),
+    [
+        ("", 100 * MiB, None),  # m_per_process_memory_fraction defaults to 1.0 (CUDAAllocatorConfig.h:317)
+        ("per_process_memory_fraction:1.0", 100 * MiB, None),  # `if (fraction < 1.0)` is false: unset
+        ("per_process_memory_fraction:0.5", 100 * MiB, 50 * MiB),
+        ("per_process_memory_fraction:0.0", 100 * MiB, 0),
+        # std::round, not truncation: 0.3 * 1001 = 300.3 -> 300; 0.5 * 1001 = 500.5 -> 501 (half away)
+        ("per_process_memory_fraction:0.3", 1001, 300),
+        ("per_process_memory_fraction:0.5", 1001, 501),
+        ("per_process_memory_fraction:0.7", 3, 2),  # 2.0999999999999996 rounds to 2, int() also 2
+        ("per_process_memory_fraction:0.29", 100, 29),  # 28.999999999999996: int() would give 28
+    ],
+)
+def test_allowed_memory_maximum_follows_set_memory_fraction(
+    conf: str, total: int, allowed: int | None
+) -> None:
+    """``setMemoryFraction`` (CUDACachingAllocator.cpp:2699-2710): unset at 1.0, else std::round."""
+    assert mk(conf, cap=total).allowed_max == allowed
+
+
+def test_gc_is_off_at_memory_fraction_one() -> None:
+    """With fraction 1.0 ``allowed_memory_maximum`` is unset, so GC never runs (L1861-1866)."""
     a = mk("garbage_collection_threshold:0.5,per_process_memory_fraction:1.0", cap=100 * MiB)
-    keep = a.malloc(5 * MiB, 0)  # split segment: not collectable
-    others = [a.malloc(25 * MiB, 0) for _ in range(3)]
+    hs = [a.malloc(20 * MiB, 0) for _ in range(4)]
+    for h in hs:
+        a.free(h)
+    a.malloc(30 * MiB, 0)  # no 30 MiB block is cached; 80 + 30 > 100 so cudaMalloc fails, then the retry
+    assert a.reserved_bytes() == 30 * MiB and a.num_alloc_retries == 1  # release_cached_blocks, not GC
+    assert a.large.get_free_blocks_call_count == 0  # the GC age counter is only kept when GC is active
+
+
+def test_gc_ignores_split_blocks() -> None:
+    # allowed = round(0.5 * 200 MiB) = 100 MiB, GC threshold 50 MiB
+    a = mk("garbage_collection_threshold:0.5,per_process_memory_fraction:0.5", cap=200 * MiB)
+    keep = a.malloc(5 * MiB, 0)  # 20 MiB segment split into 5 + 15: the 15 MiB block is not collectable
+    others = [a.malloc(25 * MiB, 0) for _ in range(3)]  # 26 MiB segments (2 MiB rounding), unsplit
+    assert a.reserved_bytes() == 98 * MiB and a.num_device_free == 0  # GC at 72 MiB found nothing unsplit
     for h in others:
         a.free(h)
-    a.malloc(30 * MiB, 0)
-    assert keep is not None and a.reserved_bytes() >= 20 * MiB + 30 * MiB
+    a.malloc(
+        30 * MiB, 0
+    )  # 98 > 50: GC frees the three unsplit 26 MiB blocks (all age 1), keeps the split one
+    assert keep in a._live and a.reserved_bytes() == 20 * MiB + 30 * MiB
+    assert a.num_device_free == 3 and a.num_alloc_retries == 0  # GC, not the retry path
 
 
 def test_gc_with_nothing_freeable_is_a_noop() -> None:
-    a = mk("garbage_collection_threshold:0.1,per_process_memory_fraction:1.0", cap=100 * MiB)
+    a = mk("garbage_collection_threshold:0.1,per_process_memory_fraction:0.5", cap=200 * MiB)
     a.malloc(5 * MiB, 0)
-    a.malloc(30 * MiB, 0)
-    assert a.reserved_bytes() == 50 * MiB
+    a.malloc(30 * MiB, 0)  # 20 MiB > 10 MiB threshold: GC runs, but the only cached block is split
+    assert a.reserved_bytes() == 50 * MiB and a.num_device_free == 0
+    assert a.large.get_free_blocks_call_count == 2  # GC bookkeeping was active
 
 
 # -- expandable segments ---------------------------------------------------------------------------------

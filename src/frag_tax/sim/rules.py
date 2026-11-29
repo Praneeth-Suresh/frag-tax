@@ -7,6 +7,8 @@ merge, release) are in :mod:`frag_tax.sim.native`.
 
 from __future__ import annotations
 
+import math
+
 from frag_tax.sim.blocks import PoolKind
 from frag_tax.sim.config import AllocConf
 from frag_tax.sim.constants import (
@@ -80,6 +82,21 @@ def block_acceptable(request_size: int, block_size: int, conf: AllocConf) -> boo
     return not (
         request_size >= conf.max_split_size and block_size >= request_size + conf.max_non_split_rounding_size
     )  # an oversize block may be rounded up, but only within max_non_split_rounding_mb
+
+
+def allowed_memory_maximum(fraction: float | None, total_memory: int | None) -> int | None:
+    """``allowed_memory_maximum``: the per-process cap, or ``None`` when no cap applies.
+
+    PyTorch sets it only for a fraction strictly below 1.0 and rounds half away from zero
+    (``std::round``). ``fraction=None`` is the default 1.0. ``total_memory=None`` (an unlimited
+    device model) has no cap either.
+    """
+    if fraction is None or total_memory is None:
+        return None
+    # src: c10/cuda/CUDACachingAllocator.cpp:2699-2710 setMemoryFraction (fraction < 1.0, std::round)
+    if fraction >= 1.0:
+        return None
+    return math.floor(fraction * float(total_memory) + 0.5)
 
 
 def va_reserve_pages(total_memory: int, page: int) -> int:
