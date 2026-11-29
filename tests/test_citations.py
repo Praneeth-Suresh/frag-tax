@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from frag_tax.pin import definition_end, is_definition_of
+
 ROOT = Path(__file__).resolve().parent.parent
 REF = ROOT / "refs" / "pytorch-v2.15.0"
 SRC = ROOT / "src" / "frag_tax"
@@ -35,39 +37,6 @@ def _citations() -> list[tuple[Path, int, str]]:
 
 
 CITES = _citations()
-
-
-def _code_only(line: str) -> str:
-    """Drop string literals and ``//`` comments so braces inside them are not counted."""
-    line = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
-    line = re.sub(r"'(?:\\.|[^'\\])*'", "''", line)
-    return line.split("//", 1)[0]
-
-
-def definition_end(lines: list[str], first: int) -> int | None:
-    """Line number of the brace that closes the definition starting at line ``first`` (1-based)."""
-    depth = 0
-    opened = False
-    for i in range(first - 1, len(lines)):
-        for ch in _code_only(lines[i]):
-            if ch == "{":
-                depth += 1
-                opened = True
-            elif ch == "}":
-                depth -= 1
-        if opened and depth == 0:
-            return i + 1
-    return None
-
-
-def is_definition_of(line: str, name: str) -> bool:
-    """Whether ``line`` opens the definition of ``name`` (function, method, struct or class)."""
-    code = _code_only(line).strip()
-    if not re.search(rf"\b{re.escape(name)}\b", code) or code.endswith(";"):
-        return False
-    if re.match(r"(return|if|while|for|auto|else)\b", code) or "=" in code.split(name)[0]:
-        return False
-    return code.endswith(("(", "{"))
 
 
 def test_many_citations_exist() -> None:

@@ -31,7 +31,7 @@ ALLOWED = {
     "capture": {"capture", "trace", "units"},
     "config": {"config", "capture", "units"},
     "workloads": {"workloads", "config", "capture", "trace", "units"},
-    "cluster": {"cluster", "config", "units"},
+    "cluster": {"cluster", "config", "pin", "units"},
     "slurm": {"slurm", "cluster", "config", "units"},
     "microbench": {"microbench", "sim", "units"},
     "cli": {
