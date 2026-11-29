@@ -150,7 +150,7 @@ class NativeAllocator(AllocatorPolicy):
             self._after_operation()
 
     def _malloc(self, size: int, stream: int) -> Handle:
-        # src: c10/cuda/CUDACachingAllocator.cpp:1825-2113 malloc
+        # src: c10/cuda/CUDACachingAllocator.cpp:1825-2114 malloc
         # (process_events is replaced by explicit FREE_COMPLETED events from the trace)
         rsize = self.round_size(size)
         pool = self._pool_for(rsize)
@@ -229,7 +229,7 @@ class NativeAllocator(AllocatorPolicy):
         return True
 
     def _alloc_found_block(self, p: AllocParams, orig_size: int, split_remainder: bool) -> Block:
-        # src: c10/cuda/CUDACachingAllocator.cpp:2234-2340 alloc_found_block
+        # src: c10/cuda/CUDACachingAllocator.cpp:2234-2332 alloc_found_block
         size = p.size
         pool = p.pool
         block = p.block
@@ -263,7 +263,7 @@ class NativeAllocator(AllocatorPolicy):
 
     # -- segment acquisition ---------------------------------------------------------------
     def _alloc_block(self, p: AllocParams, is_retry: bool) -> bool:
-        # src: c10/cuda/CUDACachingAllocator.cpp:4003-4159 alloc_block
+        # src: c10/cuda/CUDACachingAllocator.cpp:4003-4156 alloc_block
         size = p.alloc_size
         if is_retry:
             self.num_alloc_retries += 1
@@ -316,7 +316,7 @@ class NativeAllocator(AllocatorPolicy):
             idx += 1
         page = SMALL_SEGMENT_SIZE if pool.is_small else self.conf.large_segment_size
         seg = ExpandableSegment(self._fresh_base(0), page, self._va_reserve_pages(page))
-        # src: c10/cuda/CUDACachingAllocator.cpp:3530-3538 es->size() < size -> nullptr
+        # src: c10/cuda/CUDACachingAllocator.cpp:3536-3540 es->size() < size -> nullptr
         if seg.size < size:
             return None
         self._next_base = seg.base + seg.size + ADDRESS_ALIGNMENT
@@ -374,7 +374,7 @@ class NativeAllocator(AllocatorPolicy):
         return True
 
     def _try_allocate_expandable_block(self, stream: int, pool: BlockPool, size: int) -> Block | None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:3625-3662 try_allocate_expandable_block
+        # src: c10/cuda/CUDACachingAllocator.cpp:3625-3661 try_allocate_expandable_block
         cand = self._find_expandable_block(stream, pool, size)
         if cand is None:
             return None
@@ -423,7 +423,7 @@ class NativeAllocator(AllocatorPolicy):
         self._after_operation()
 
     def _free(self, h: Handle) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:2600-2614 free_block (else branch of free_locked)
+        # src: c10/cuda/CUDACachingAllocator.cpp:2611-2613 free_block (else branch of free_locked)
         block = self._live.pop(h)
         self._begin_free(block)
         self._free_block(block)
@@ -436,7 +436,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def _free_block(self, block: Block) -> None:
         """Move a block into the pool of cached free blocks, merging with free neighbours."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:3664-3740 free_block
+        # src: c10/cuda/CUDACachingAllocator.cpp:3664-3738 free_block
         pool = block.pool
         assert pool is not None
         original_block_size = block.size
@@ -456,7 +456,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def _try_merge_blocks(self, dst: Block, src: Block | None, pool: BlockPool) -> int:
         """Merge ``src`` into ``dst`` if both are free and equally mapped. Returns bytes merged."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:3742-3774 try_merge_blocks
+        # src: c10/cuda/CUDACachingAllocator.cpp:3742-3773 try_merge_blocks
         if src is None or src.allocated or src.pending or dst.mapped != src.mapped:
             return 0
         assert dst.is_split() and src.is_split()
@@ -485,11 +485,11 @@ class NativeAllocator(AllocatorPolicy):
         self._after_operation()
 
     def _empty_cache(self) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:2729-2734 emptyCache
+        # src: c10/cuda/CUDACachingAllocator.cpp:2729-2733 emptyCache
         self._release_cached_blocks()
 
     def _synchronize_and_free_events(self) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:4435-4466 synchronize_and_free_events
+        # src: c10/cuda/CUDACachingAllocator.cpp:4440-4482 synchronize_and_free_events
         self.num_sync_all_streams += 1
         pend = [(h, b) for h, b in self._live.items() if b.pending]
         for h, b in pend:
@@ -505,7 +505,7 @@ class NativeAllocator(AllocatorPolicy):
         return True
 
     def _release_blocks(self, pool: BlockPool) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:4408-4430 release_blocks
+        # src: c10/cuda/CUDACachingAllocator.cpp:4408-4432 release_blocks
         to_unmap: list[Block] = []
         for block in list(pool.blocks):
             if block.seg is not None:
@@ -536,7 +536,7 @@ class NativeAllocator(AllocatorPolicy):
         self._delete_block(block)
 
     def _unmap_block(self, block: Block) -> None:
-        # src: c10/cuda/CUDACachingAllocator.cpp:4330-4406 unmap_block
+        # src: c10/cuda/CUDACachingAllocator.cpp:4330-4407 unmap_block
         seg = block.seg
         pool = block.pool
         assert seg is not None and pool is not None
@@ -575,7 +575,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def _release_available_cached_blocks(self, p: AllocParams) -> bool:
         """Free one (or several) oversize cached blocks big enough for ``p``."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:4161-4216 release_available_cached_blocks
+        # src: c10/cuda/CUDACachingAllocator.cpp:4161-4207 release_available_cached_blocks
         if self.conf.max_split_size == (1 << 64) - 1:
             return False
         pool = p.pool
@@ -611,7 +611,7 @@ class NativeAllocator(AllocatorPolicy):
 
     def _garbage_collect_cached_blocks(self) -> None:
         """Release old, unsplit cached large blocks when reserved exceeds the GC threshold."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:3936-4001 garbage_collect_cached_blocks
+        # src: c10/cuda/CUDACachingAllocator.cpp:3936-3996 garbage_collect_cached_blocks
         assert self.allowed_max is not None
         gc_threshold = int(self.conf.garbage_collection_threshold * float(self.allowed_max))
         if self.total_allocated <= gc_threshold:

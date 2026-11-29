@@ -179,7 +179,7 @@ def tokenize(env: str) -> list[str]:
 
     Whitespace is dropped. Mirrors ``ConfigTokenizer``.
     """
-    # src: c10/core/AllocatorConfig.h:33-55 ConfigTokenizer
+    # src: c10/core/AllocatorConfig.h:33-51 ConfigTokenizer (constructor)
     tokens: list[str] = []
     buf = ""
     for ch in env:
@@ -237,7 +237,7 @@ class _Cursor:
         raise AllocConfError(f"Expected 'True' or 'False' at index {i} but got '{tok}'")
 
     def skip_key(self, i: int) -> int:
-        # src: c10/core/AllocatorConfig.h:98-120 skipKey
+        # src: c10/core/AllocatorConfig.h:98-119 skipKey
         self.expect(i + 1, ":")
         i += 2
         self.at(i)
@@ -253,7 +253,7 @@ class _Cursor:
 
 def _parse_roundup(cur: _Cursor, i: int) -> tuple[int, list[int]]:
     """Parse ``roundup_power2_divisions`` (list or legacy scalar form). Returns (index, values)."""
-    # src: c10/core/AllocatorConfig.cpp:136-203 parseRoundUpPower2Divisions
+    # src: c10/core/AllocatorConfig.cpp:161-227 parseRoundUpPower2Divisions
     vals = [0] * ROUNDUP_INTERVALS
     cur.expect(i + 1, ":")
     i += 2
@@ -426,7 +426,7 @@ def parse_alloc_conf(env: str | None, *, strict: bool = True) -> AllocConf:
         AllocConfError: invalid value, unknown key, or malformed syntax.
         UnsupportedConfError: ``backend:cudaMallocAsync`` (a different allocator).
     """
-    # src: c10/core/AllocatorConfig.cpp:267-340 parseArgs
+    # src: c10/core/AllocatorConfig.cpp:267-341 parseArgs
     raw = env or ""
     toks = tokenize(raw)
     cur = _Cursor(toks, strict)

@@ -19,7 +19,7 @@ LARGE_SEGMENT_THRESHOLD = 10485760
 """Below 10 MiB a large-pool request uses the default large segment size (``kMinLargeAlloc``)."""
 LARGE_ROUNDING = 2097152
 """From 10 MiB on, the segment is the request rounded up to 2 MiB (``kRoundLarge``)."""
-# src: c10/core/AllocatorConfig.h:338 large_segment_size_
+# src: c10/core/AllocatorConfig.h:338-338 large_segment_size_
 DEFAULT_LARGE_SEGMENT_SIZE = 20 * MiB
 """Default ``large_segment_size_mb``: segment size for 1-10 MiB requests and large-pool page size."""
 
@@ -29,7 +29,7 @@ ROUNDUP_INTERVALS = 16
 ROUNDUP_START = 1 * MiB
 """First interval start for ``roundup_power2_divisions`` (``kRoundUpPowerOfTwoStart``)."""
 
-# src: c10/cuda/CUDACachingAllocator.cpp:418-438 growableReserveBytes
+# src: c10/cuda/CUDACachingAllocator.cpp:418-457 growableReserveBytes
 VA_RESERVE_EXTRA_DIVISOR = 8
 """An expandable segment reserves ``total + total / 8`` bytes (1 1/8 of the device) of address space."""
 DEFAULT_TOTAL_MEMORY = 80 * GiB

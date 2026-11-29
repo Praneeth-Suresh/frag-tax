@@ -23,7 +23,7 @@ from frag_tax.sim.constants import (
 
 def roundup_power2_next_division(size: int, divisions: int) -> int:
     """Round ``size`` up to the next of ``divisions`` equal steps inside its power-of-two interval."""
-    # src: c10/cuda/CUDACachingAllocator.cpp:3188-3206 roundup_power2_next_division
+    # src: c10/cuda/CUDACachingAllocator.cpp:3188-3205 roundup_power2_next_division
     if size & (size - 1) == 0:
         return size
     if divisions < 2:
@@ -105,10 +105,10 @@ def va_reserve_pages(total_memory: int, page: int, reserve_spec: ReserveSpec | N
     The default is 1 1/8 of device memory. ``expandable_segments_reserve`` replaces it, capped at
     that default (every stream in a trace is untagged, so only the global setting applies).
     """
-    # src: c10/cuda/CUDACachingAllocator.cpp:418-458 growableReserveBytes
+    # src: c10/cuda/CUDACachingAllocator.cpp:418-457 growableReserveBytes
     reserve = total_memory + total_memory // VA_RESERVE_EXTRA_DIVISOR
     if reserve_spec is not None:
-        # src: c10/cuda/CUDAAllocatorConfig.h:125-133 clamp_reserve_bytes
+        # src: c10/cuda/CUDAAllocatorConfig.h:125-132 clamp_reserve_bytes
         reserve = min(reserve_spec.resolve_bytes(total_memory), reserve)
     # src: c10/cuda/CUDACachingAllocator.cpp:1088-1090 numSegments
     return (reserve + page - 1) // page
@@ -116,7 +116,7 @@ def va_reserve_pages(total_memory: int, page: int, reserve_spec: ReserveSpec | N
 
 def pages_to_map(offset: int, size: int, page: int) -> int:
     """Whole pages needed to back ``size`` bytes starting at page-aligned ``offset``."""
-    # src: c10/cuda/CUDACachingAllocator.cpp:538-559 map
+    # src: c10/cuda/CUDACachingAllocator.cpp:538-540 map (first and last page of the range)
     return (offset + size + page - 1) // page - offset // page
 
 

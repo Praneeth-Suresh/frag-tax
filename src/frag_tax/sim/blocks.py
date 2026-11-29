@@ -103,7 +103,7 @@ class Block:
 
     def splice(self, before: Block | None, after: Block | None) -> None:
         """Insert this block between ``before`` and ``after`` in the address-order list."""
-        # src: c10/cuda/CUDACachingAllocator.cpp:283-293 splice
+        # src: c10/cuda/CUDACachingAllocator.cpp:283-294 splice
         if before:
             before.next = self
         self.prev = before
@@ -113,7 +113,7 @@ class Block:
 
 
 def _size_key(b: Block) -> tuple[int, int, int, int]:
-    # src: c10/cuda/CUDACachingAllocator.cpp:1225-1237 BlockComparatorSizeCounterAddress
+    # src: c10/cuda/CUDACachingAllocator.cpp:1225-1238 BlockComparatorSizeCounterAddress
     return (b.stream, b.size, b.counter, b.addr)
 
 
@@ -127,7 +127,7 @@ class BlockPool:
 
     def __init__(self, kind: PoolKind) -> None:
         self.kind = kind
-        # src: c10/cuda/CUDACachingAllocator.cpp:204-221 BlockPool
+        # src: c10/cuda/CUDACachingAllocator.cpp:204-223 BlockPool
         self.blocks: SortedKeyList[Block] = SortedKeyList(key=_size_key)
         self.unmapped: SortedKeyList[Block] = SortedKeyList(key=_addr_key)
         self.get_free_blocks_call_count = 0
