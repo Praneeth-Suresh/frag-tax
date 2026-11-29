@@ -66,7 +66,7 @@ files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["torch", "torch.*", "transformers", "transformers.*", "peft", "peft.*", "accelerate.*", "datasets.*"]
+module = ["torch", "torch.*", "transformers", "transformers.*", "peft", "peft.*", "accelerate.*", "datasets.*", "huggingface_hub", "huggingface_hub.*"]
 ignore_missing_imports = true
 follow_imports = "skip"  # same result with or without the heavy GPU extras installed
 

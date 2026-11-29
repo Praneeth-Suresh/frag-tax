@@ -352,6 +352,102 @@ def check_env(
         raise typer.Exit(1)
 
 
+def _workload_configs(given: list[Path] | None, prof: Any) -> list[Path]:
+    """The workload config files to read model names from: ``--config``, else ``configs/*.yaml``."""
+    if given:
+        return list(given)
+    for base in (Path(prof.paths.project_dir) if prof.paths.project_dir else None, Path.cwd()):
+        if base and (base / "configs").is_dir():
+            return sorted((base / "configs").glob("*.yaml"))
+    return []
+
+
+@app.command()
+def preflight(
+    profile: Annotated[Path | None, typer.Option(help=PROFILE_HELP)] = None,
+    config: Annotated[
+        list[Path] | None, typer.Option("--config", help="workload config(s) whose models must be cached")
+    ] = None,
+    create: Annotated[
+        bool, typer.Option("--create", help="create missing project/scratch/trace/cache directories")
+    ] = False,
+    min_free_gb: Annotated[
+        float | None, typer.Option(help="warn below this much free space (default: profile)")
+    ] = None,
+) -> None:
+    """Login-node checks before the first job (Slurm, account, partitions, software, paths, models).
+
+    One PASS, WARN or FAIL line per check and a summary. Needs no GPU. Exit status 1 when any check FAILs.
+    """
+    from frag_tax.cluster.assets import AssetError, assets_from_configs
+    from frag_tax.cluster.preflight import Status, SystemProbe, render, run_preflight
+
+    prof = _load_profile(profile)
+    if min_free_gb is not None:
+        prof.paths.min_free_gb = min_free_gb
+    try:
+        assets = assets_from_configs(_workload_configs(config, prof))
+    except AssetError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+    checks = run_preflight(SystemProbe(), prof, assets, create=create)
+    typer.echo(render(checks))
+    if any(c.status is Status.FAIL for c in checks):
+        raise typer.Exit(1)
+
+
+@app.command()
+def prefetch(
+    profile: Annotated[Path | None, typer.Option(help=PROFILE_HELP)] = None,
+    config: Annotated[
+        list[Path] | None, typer.Option("--config", help="workload config(s) to read models from")
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="list what would be downloaded and its size; download nothing")
+    ] = False,
+) -> None:
+    """Download the models the workload configs name into the Hugging Face cache (run on a login node).
+
+    Compute nodes without internet need them cached beforehand. Files already cached are skipped.
+    """
+    from frag_tax.cluster.assets import (
+        AssetError,
+        HuggingFaceHub,
+        assets_from_configs,
+        execute_fetch,
+        human_size,
+        plan_fetch,
+    )
+
+    prof = _load_profile(profile)
+    cache = prof.paths.cache_dir
+    if not cache:
+        typer.echo(
+            "paths.cache_dir is not set in the cluster profile; set it (it becomes HF_HOME).", err=True
+        )
+        raise typer.Exit(2)
+    try:
+        assets = assets_from_configs(_workload_configs(config, prof))
+        if not assets:
+            typer.echo("no model names found in the workload configs (pass --config FILE)", err=True)
+            raise typer.Exit(2)
+        client = HuggingFaceHub()
+        plans = plan_fetch(assets, cache, client)
+        total = sum(p.size for p in plans)
+        for p in plans:
+            state = "cached" if p.cached else f"{len(p.files)} files, {human_size(p.size)}"
+            typer.echo(f"{p.asset.kind} {p.asset.repo_id}: {state}  (used by {', '.join(p.asset.needed_by)})")
+        typer.echo(f"to download: {human_size(total)} into {cache}")
+        if dry_run:
+            typer.echo("dry run: nothing downloaded")
+            return
+        done = execute_fetch(plans, cache, client)
+        typer.echo(f"downloaded {len(done)} repositor{'y' if len(done) == 1 else 'ies'}")
+    except AssetError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+
+
 @app.command()
 def capture(
     workload: Annotated[str, typer.Argument()],
