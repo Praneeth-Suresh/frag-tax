@@ -61,19 +61,8 @@ Worked example (`examples/extending/lower_bound_example.py`, tested against LB0 
 
 ## Support a new PyTorch version
 
-A diff-driven checklist (see also [ADR-0005](decisions/0005-pinned-pytorch-version.md)):
-
-1. Check out the new release and record its **commit SHA**.
-2. Run `python scripts/check_pin.py /path/to/new/pytorch`. It lists every `# src:` citation whose
-   anchor moved or vanished. Fix the line numbers of the ones that merely moved.
-3. For every function whose body changed (`git diff <old> <new> -- c10/cuda/CUDACachingAllocator.cpp
-   c10/core/AllocatorConfig.*`), re-read it and update the simulator. Pay special attention to:
-   `round_size`, `get_allocation_size`, `should_split`, `get_free_block`, `alloc_block`,
-   `release_*`, `garbage_collect_cached_blocks`, `find_expandable_block`, `map_block`,
-   `unmap_block`, the block comparator, and the config parser.
-4. Copy the new files into `refs/pytorch-<version>/`, update `PIN.md`, `tests/test_citations.py`
-   (`REF`), `scripts/*.py` and the SHA in `docs/` and `predictions/`.
-5. Re-run the full suite, regenerate the rule table (`python scripts/gen_rule_table.py`) and
-   predictions, then repeat [validation on the cluster](validation-on-cluster.md) Step 1 with the
-   new torch.
-6. Record disagreements between the documentation and the source in a new ADR.
+Follow the step-by-step checklist in [Bumping the pinned PyTorch version](bumping-pytorch.md):
+fetch the new reference files, run `python scripts/check_pin.py NEW_CHECKOUT --diff` to list which
+cited rules moved or changed, update the simulator one rule at a time with a failing test first,
+move the pin in `src/frag_tax/pin.py`, regenerate the rule table, predictions and golden results, and
+confirm on the cluster. See also [ADR-0005](decisions/0005-pinned-pytorch-version.md).

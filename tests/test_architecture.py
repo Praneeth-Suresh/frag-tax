@@ -33,7 +33,7 @@ ALLOWED = {
     "workloads": {"workloads", "config", "capture", "trace", "units"},
     "cluster": {"cluster", "config", "pin", "units"},
     "slurm": {"slurm", "cluster", "config", "units"},
-    "microbench": {"microbench", "sim", "units"},
+    "microbench": {"microbench", "sim", "pin", "units"},
     "cli": {
         "cli",
         "analysis",

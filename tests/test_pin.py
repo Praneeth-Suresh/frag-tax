@@ -150,3 +150,33 @@ def test_comparison_helpers() -> None:
     assert partial.state == "changed" and partial.new_range == (2, 2)
     gone = pin.compare_rule("w", "x.cpp", "f", old, ["void g() {}"], 1, 4)
     assert gone.state == "missing"
+
+
+def test_the_bumping_checklist_names_the_real_files_and_commands() -> None:
+    doc = (ROOT / "docs" / "bumping-pytorch.md").read_text()
+    vendored = [
+        p.relative_to(REFS).as_posix()
+        for p in REFS.rglob("*")
+        if p.is_file() and p.name not in ("PIN.md", "LICENSE-PYTORCH")
+    ]
+    assert vendored
+    for rel in vendored:  # {h,cpp} brace groups in the prose: compare the stem and each extension
+        stem, _, ext = rel.rpartition(".")
+        assert stem.rsplit("/", 1)[-1] in doc and ext in doc, rel
+    for needle in (
+        "scripts/check_pin.py",
+        "--diff",
+        "src/frag_tax/pin.py",
+        "check-env",
+        "scripts/gen_rule_table.py",
+        "write_predictions",
+        "FTAX_UPDATE_GOLDEN",
+        "PINNED_VERSION",
+    ):
+        assert needle in doc, needle
+    for path in ("scripts/check_pin.py", "scripts/gen_rule_table.py", "src/frag_tax/pin.py"):
+        assert (ROOT / path).is_file()
+    assert (
+        hasattr(pin, "PINNED_VERSION")
+        and "def write_predictions" in (ROOT / "src" / "frag_tax" / "microbench" / "predict.py").read_text()
+    )

@@ -11,11 +11,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from frag_tax.pin import PINNED_COMMIT  # noqa: E402
+
 SIM = ROOT / "src" / "frag_tax" / "sim"
 DOC = ROOT / "docs" / "simulator.md"
 BEGIN, END = "<!-- rule-table:begin -->", "<!-- rule-table:end -->"
 PATTERN = re.compile(r"#\s*src:\s*(\S+?):(\d+)-(\d+)\s*(.*)")
-REPO = "https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457"
+REPO = f"https://github.com/pytorch/pytorch/blob/{PINNED_COMMIT}"
 
 
 def table() -> str:

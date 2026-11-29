@@ -16,10 +16,11 @@ from pathlib import Path
 
 import pytest
 
+from frag_tax import pin
 from frag_tax.pin import definition_end, is_definition_of
 
 ROOT = Path(__file__).resolve().parent.parent
-REF = ROOT / "refs" / "pytorch-v2.15.0"
+REF = ROOT / pin.PINNED_REFS_DIR
 SRC = ROOT / "src" / "frag_tax"
 PATTERN = re.compile(r"^#\s*src:\s*(\S+?):(\d+)-(\d+)\s+(\S.*)$")
 ANCHOR_WINDOW = 5

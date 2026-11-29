@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from frag_tax.microbench.cases import CASES, Case
+from frag_tax.pin import PINNED_COMMIT, PINNED_TAG
 from frag_tax.sim.native import NativeAllocator
 from frag_tax.units import MiB
 
@@ -78,7 +79,7 @@ def write_predictions(out_dir: Path) -> list[Path]:
             json.dumps(
                 {
                     "version": PREDICTION_VERSION,
-                    "simulator": "pytorch v2.15.0 31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457",
+                    "simulator": f"pytorch {PINNED_TAG} {PINNED_COMMIT}",
                     **pred,
                 },
                 indent=1,

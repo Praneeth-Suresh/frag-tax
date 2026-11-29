@@ -42,6 +42,7 @@ nav:
   - Trace format: trace-format.md
   - Running on Slurm: running-on-slurm.md
   - Validation on the cluster: validation-on-cluster.md
+  - Bumping PyTorch: bumping-pytorch.md
   - Extending: extending.md
   - Decisions:
       - decisions/index.md
