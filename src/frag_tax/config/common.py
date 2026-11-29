@@ -47,7 +47,8 @@ class RunSettings(Strict):
     @field_validator("out_dir", mode="before")
     @classmethod
     def _out_dir(cls, v: object) -> object:
-        return check_path_text(str(v), "run.out_dir") and v
+        check_path_text(str(v), "run.out_dir")
+        return v
 
 
 class AllocSettings(Strict):
@@ -63,19 +64,21 @@ class SlurmSettings(Strict):
     account: str | None = None
     partition: str | None = None
     qos: str | None = None
-    time: str = "01:00:00"
+    time: str | None = Field(
+        None, description="--time; None = the cluster profile's default for the job type"
+    )
     nodes: int = Field(1, ge=1)
     gpus_per_node: int = Field(1, ge=0)
     gpu_type: str | None = None
     cpus_per_task: int = Field(8, ge=1)
     mem_gb: int | None = None
     constraint: str | None = None
-    log_dir: str = "slurm-logs"
+    log_dir: str | None = Field(None, description="None = paths.log_dir of the cluster profile")
     modules: list[str] = Field(default_factory=list)
     venv: str | None = Field(None, description="path of a virtualenv to activate")
     setup_commands: list[str] = Field(default_factory=list)
     extra_sbatch: list[str] = Field(default_factory=list, description="raw '#SBATCH ...' options")
-    rdzv_port: int = 29500
+    rdzv_port: int | None = Field(None, description="None = the cluster profile's rendezvous port")
 
     @field_validator("job_name", "account", "partition", "qos", "gpu_type", "constraint")
     @classmethod
@@ -91,8 +94,8 @@ class SlurmSettings(Strict):
 
     @field_validator("time")
     @classmethod
-    def _time(cls, v: str) -> str:
-        if not re.fullmatch(r"(\d+-)?\d{1,3}(:\d{2}){0,2}", v):
+    def _time(cls, v: str | None) -> str | None:
+        if v is not None and not re.fullmatch(r"(\d+-)?\d{1,3}(:\d{2}){0,2}", v):
             raise ValueError("time must look like MM, HH:MM:SS or D-HH:MM:SS")
         return v
 

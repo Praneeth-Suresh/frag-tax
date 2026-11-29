@@ -31,7 +31,8 @@ ALLOWED = {
     "capture": {"capture", "trace", "units"},
     "config": {"config", "capture", "units"},
     "workloads": {"workloads", "config", "capture", "trace", "units"},
-    "slurm": {"slurm", "config", "units"},
+    "cluster": {"cluster", "config", "units"},
+    "slurm": {"slurm", "cluster", "config", "units"},
     "microbench": {"microbench", "sim", "units"},
     "cli": {
         "cli",
@@ -42,6 +43,7 @@ ALLOWED = {
         "capture",
         "config",
         "slurm",
+        "cluster",
         "workloads",
         "units",
     },
@@ -62,7 +64,7 @@ def test_dependencies_point_one_way() -> None:
 
 
 def test_core_does_not_depend_on_torch() -> None:
-    for pkg in ("sim", "bounds", "trace", "analysis", "slurm", "config", "microbench"):
+    for pkg in ("sim", "bounds", "trace", "analysis", "slurm", "cluster", "config", "microbench"):
         for py in (SRC / pkg).rglob("*.py"):
             tops = {m.split(".")[0] for m in imports_of(py)}
             top_level_torch = [
@@ -91,6 +93,7 @@ TORCH_FREE_CORE = (
     "sim.policies",
     "analysis",
     "slurm",
+    "cluster",
     "config",
     "microbench",
     "capture",

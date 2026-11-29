@@ -1,0 +1,95 @@
+# frag-tax cluster profile, documented line by line.
+#
+# Copy this file to cluster/profile.local.yaml and edit it. cluster/*.local.yaml is git-ignored, so
+# a real profile never reaches the repository. Do not put passwords, tokens or user names in it.
+#
+# Every value below is a placeholder for a made-up site. Leave a field out (or null) when you do not
+# know it: the checks report it as UNKNOWN instead of guessing. A wrong value is worse than a blank.
+#
+# frag-tax finds the profile through, in order: --profile PATH, $FTAX_CLUSTER_PROFILE,
+# cluster/profile.local.yaml. Without a profile the Slurm scripts carry no site details at all.
+
+profile_version: 1                # schema version; the loader rejects any other number
+
+cluster:
+  name: example-hpc               # site name, shown in reports
+  login_host: login.example.org   # documentation only; no command ever connects to it
+  notes: "Free text for people reading the profile."
+
+slurm:
+  account: example-account        # --account. Find yours with: sacctmgr show assoc user=$USER format=account
+  partitions:                     # every partition you may use; the preflight checks them against sinfo
+    - name: gpu                   # --partition
+      gpu_type: a100              # the <type> of --gres=gpu:<type>:<n>; see: sinfo -o '%P %G'
+      gpus_per_node: 4            # GPUs on each node of this partition
+      cpus_per_node: 64           # CPUs per node
+      mem_gb_per_node: 512        # memory per node in GB
+      max_time: "24:00:00"        # the partition's time limit (sinfo -o '%P %l')
+      nodes: 8                    # how many nodes exist; also bounds a multi-node request
+    - name: gpu-short             # a second partition: same fields as above
+      gpu_type: a100              # same GPU type here
+      gpus_per_node: 4            # four per node
+      max_time: "01:00:00"        # short jobs only
+      nodes: 2                    # two nodes
+  default_partition: gpu          # used when a job does not name a partition; must be listed above
+  qos: null                       # --qos, if your site requires one
+  constraint: null                # --constraint, for example a CPU or interconnect feature name
+  gres_style: gpu_type_count      # gpu_type_count -> --gres=gpu:a100:4
+                                  # gpu_count      -> --gres=gpu:4          (no type in the request)
+                                  # gpus_per_node_flag -> --gpus-per-node=a100:4
+  ntasks_per_node: 1              # --ntasks-per-node of the batch script
+  srun_extra_args: []             # added to every srun, e.g. ["--cpus-per-task=8"] on Slurm >= 22.05,
+                                  # where srun no longer inherits --cpus-per-task from sbatch
+  extra_sbatch: []                # raw lines, e.g. ["#SBATCH --exclusive"]
+  time_limits:                    # default --time per job type (a job's own slurm.time wins)
+    env_check: "00:05:00"         # the one-minute environment test, with headroom for queue-side startup
+    microbench: "00:20:00"        # the pre-registered micro-benchmark suite
+    workload: "01:00:00"          # the first short real workload
+
+software:
+  # How a job gets Python, CUDA and frag-tax. Pick ONE kind:
+  #   modules   -> `module load` each entry below (venv_path may be added to activate a virtualenv)
+  #   venv      -> activate venv_path only
+  #   container -> run inside the container below
+  #   none      -> nothing is loaded; the batch environment already works
+  kind: modules
+  modules:                        # loaded in this order
+    - cuda/12.4
+    - python/3.11
+  venv_path: /scratch/example/frag-tax-venv   # a virtualenv containing torch and frag-tax
+  container: null                 # for kind: container, for example:
+                                  #   container:
+                                  #     runtime: apptainer          # or enroot (Pyxis srun flags)
+                                  #     image: /scratch/example/frag-tax.sif
+                                  #     binds: ["/scratch/example:/scratch/example"]
+                                  #     extra_args: []
+  setup_commands: []              # shell lines run before the job body, e.g. ["ulimit -s unlimited"]
+
+paths:
+  project_dir: /home/example/frag-tax         # the frag-tax checkout
+  scratch_dir: /scratch/example               # fast, large storage
+  trace_dir: /scratch/example/frag-tax-runs   # relative output paths of submitted jobs go below this
+  cache_dir: /scratch/example/hf              # Hugging Face cache; exported as HF_HOME
+  log_dir: slurm-logs                         # Slurm --output/--error directory (created at submit)
+  compute_internet: false         # can compute nodes reach the internet? true / false / null (unknown).
+                                  # false: jobs run with HF_HUB_OFFLINE=1, and `ftax prefetch` must fill
+                                  # cache_dir from the login node first. null is treated as "no" by the
+                                  # preflight and `ftax prefetch`.
+  min_free_gb: 20                 # the preflight warns when a directory has less free space than this
+
+launch:
+  launcher: torchrun              # torchrun: one torchrun per node (rendezvous at the head node)
+                                  # srun: one task per GPU; RANK/LOCAL_RANK/WORLD_SIZE from Slurm
+  head_node_cmd: scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1   # prints the head node
+  rdzv_port: 29500                # rendezvous / MASTER_PORT; a job's slurm.rdzv_port overrides it
+  network:
+    socket_ifname: null           # for example ib0 or eth0 -> NCCL_SOCKET_IFNAME and GLOO_SOCKET_IFNAME
+    extra_env: {}                 # more exports, for example {NCCL_IB_HCA: "mlx5"}
+
+expected:
+  # What the cluster has installed. `ftax check-env` compares the node with these and with the
+  # simulator's pin (PyTorch v2.15.0). null = not known yet; the check then reports it as unknown.
+  torch: 2.15.0                   # python -c "import torch; print(torch.__version__)"
+  cuda: "12.4"                    # torch.version.cuda
+  driver: "550.54.15"             # nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  python: "3.11"

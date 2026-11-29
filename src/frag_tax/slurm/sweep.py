@@ -13,9 +13,10 @@ from typing import Any
 import yaml
 from pydantic import Field
 
+from frag_tax.cluster.profile import ClusterProfile, generic_profile
 from frag_tax.config.common import Strict
 from frag_tax.config.workloads import parse_config
-from frag_tax.slurm.render import AnyConfig, render_sbatch
+from frag_tax.slurm.render import AnyConfig, render_sbatch, resolved_log_dir
 
 log = logging.getLogger(__name__)
 
@@ -87,14 +88,14 @@ def expand_sweep(spec: SweepSpec, out_root: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def write_entry(entry: dict[str, Any], cfg: AnyConfig) -> str:
+def write_entry(entry: dict[str, Any], cfg: AnyConfig, profile: ClusterProfile | None = None) -> str:
     """Write the entry's YAML config and script to disk; return the script text."""
     run_dir = Path(entry["out_dir"])
     run_dir.mkdir(parents=True, exist_ok=True)
     # Slurm does not create the directory of --output; the job would fail silently without it.
-    Path(cfg.slurm.log_dir).mkdir(parents=True, exist_ok=True)
+    Path(resolved_log_dir(cfg.slurm, profile or generic_profile())).mkdir(parents=True, exist_ok=True)
     Path(entry["config_path"]).write_text(yaml.safe_dump(entry["config"], sort_keys=False))
-    script = render_sbatch(cfg, entry["config_path"], entry["run_id"])
+    script = render_sbatch(cfg, entry["config_path"], entry["run_id"], profile)
     Path(entry["script_path"]).write_text(script)
     return script
 
@@ -118,7 +119,9 @@ def run_sbatch(script_path: str) -> str:
     return res.stdout.strip().split(";")[0]
 
 
-def submit_sweep(spec: SweepSpec, out_root: Path, *, dry_run: bool) -> dict[str, Any]:
+def submit_sweep(
+    spec: SweepSpec, out_root: Path, *, dry_run: bool, profile: ClusterProfile | None = None
+) -> dict[str, Any]:
     """Expand, (optionally) write and submit every grid point, and write ``manifest.json``.
 
     With ``dry_run`` nothing is written or submitted; the returned manifest includes the scripts.
@@ -134,9 +137,9 @@ def submit_sweep(spec: SweepSpec, out_root: Path, *, dry_run: bool) -> dict[str,
     for e in entries:
         cfg = parse_config(e["config"])
         if dry_run:
-            e["script"] = render_sbatch(cfg, e["config_path"], e["run_id"])
+            e["script"] = render_sbatch(cfg, e["config_path"], e["run_id"], profile)
         else:
-            write_entry(e, cfg)
+            write_entry(e, cfg, profile)
             e["job_id"] = run_sbatch(e["script_path"])
     if not dry_run:
         out_root.mkdir(parents=True, exist_ok=True)

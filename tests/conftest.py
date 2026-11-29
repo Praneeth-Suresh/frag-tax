@@ -19,6 +19,14 @@ settings.register_profile(
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _isolated_cluster_profile(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Tests must not pick up a developer's ``cluster/profile.local.yaml``: use an empty profile."""
+    path = tmp_path_factory.mktemp("profile") / "generic.yaml"
+    path.write_text("profile_version: 1\n")
+    os.environ["FTAX_CLUSTER_PROFILE"] = str(path)
+
+
 def _has_gpu() -> bool:
     try:
         import torch

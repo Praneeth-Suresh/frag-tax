@@ -51,6 +51,33 @@ def _load_plugins(modules: list[str] | None) -> None:
         importlib.import_module(name)
 
 
+PROFILE_HELP = (
+    "cluster profile YAML (default: $FTAX_CLUSTER_PROFILE, then cluster/profile.local.yaml, else generic)"
+)
+
+
+def _load_profile(path: Path | None) -> Any:
+    """Load the cluster profile; a bad profile is a usage error that names the field to fix."""
+    from frag_tax.cluster.profile import ProfileError, load_profile_or_generic
+
+    try:
+        return load_profile_or_generic(path)
+    except ProfileError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+
+
+def _guard(fn: Any) -> Any:
+    """Run ``fn``; a request that does not fit the profile is a usage error, not a traceback."""
+    from frag_tax.cluster.profile import ProfileError
+
+    try:
+        return fn()
+    except ProfileError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+
+
 def _device(capacity: str | None) -> Any:
     from frag_tax.sim.config import DeviceModel
 
@@ -254,6 +281,7 @@ def submit(
     out: Annotated[Path, typer.Option(help="where to write configs/scripts/manifest")] = Path("results"),
     dry_run: Annotated[bool, typer.Option("--dry-run", help="print the script(s); submit nothing")] = False,
     set_: Annotated[list[str] | None, typer.Option("--set", help="dotted override KEY=JSON")] = None,
+    profile: Annotated[Path | None, typer.Option(help=PROFILE_HELP)] = None,
 ) -> None:
     """Render the sbatch script(s) and submit them (``--dry-run`` only prints)."""
     from frag_tax.config.workloads import WORKLOADS, load_config, parse_overrides
@@ -262,11 +290,13 @@ def submit(
 
     if workload not in WORKLOADS:
         raise typer.BadParameter(f"workload must be one of {WORKLOADS}")
+    prof = _load_profile(profile)
     if sweep:
         spec = SweepSpec.model_validate(
             {**yaml.safe_load(sweep.read_text()), "base": str(config), "workload": workload}
         )
-        manifest = submit_sweep(spec, out, dry_run=dry_run)
+        out = prof.rebase_output(out)
+        manifest = _guard(lambda: submit_sweep(spec, out, dry_run=dry_run, profile=prof))
         for e in manifest["entries"]:
             typer.echo(f"# ---- {e['run_id']} ({e['overrides']})")
             typer.echo(e["script"] if dry_run else f"submitted job {e['job_id']}")
@@ -275,9 +305,10 @@ def submit(
         return
     overrides = parse_overrides(set_ or [])
     cfg = load_config(config, overrides, workload)
-    run_dir = Path(cfg.run.out_dir)
+    run_dir = prof.rebase_output(cfg.run.out_dir)
+    cfg.run.out_dir = run_dir
     cfg_path = str(run_dir / "config.yaml")
-    script = render_sbatch(cfg, cfg_path, run_dir.name)
+    script = _guard(lambda: render_sbatch(cfg, cfg_path, run_dir.name, prof))
     if dry_run:
         typer.echo(script, nl=False)
         return
@@ -288,7 +319,7 @@ def submit(
         "config": json.loads(cfg.model_dump_json()),
         "run_id": run_dir.name,
     }
-    write_entry(entry, cfg)
+    write_entry(entry, cfg, prof)
     typer.echo(f"submitted job {run_sbatch(entry['script_path'])}")
 
 

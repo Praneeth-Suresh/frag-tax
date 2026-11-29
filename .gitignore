@@ -28,3 +28,5 @@ coverage.json
 .coverage
 .venv/
 examples/sample-report/
+# a real cluster profile (site details); only profile.example.yaml is committed
+cluster/*.local.yaml
