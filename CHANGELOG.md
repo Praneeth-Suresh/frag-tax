@@ -5,6 +5,21 @@ Trace schema changes also bump `SCHEMA_VERSION` and are noted here.
 
 ## [Unreleased]
 
+### Added (cluster readiness)
+- **Cluster profile** (`cluster/profile.example.yaml`, `cluster/*.local.yaml` is git-ignored): one typed
+  file for account, partitions and GPU types, `--gres` style, modules / virtualenv / container, paths,
+  launcher and network settings, and the PyTorch, CUDA and driver versions the cluster has. Every Slurm
+  script is rendered from it (`ftax submit --profile`); mistakes name the field and the fix.
+- `frag-tax check-env`: compares the node's PyTorch with the pin (`MATCH`, `MINOR MISMATCH`, `MISMATCH`,
+  exit 1 on `MISMATCH`); `scripts/check_pin.py --diff` and `docs/bumping-pytorch.md` for moving the pin.
+- `frag-tax preflight` and `scripts/preflight.sh` (login node, no GPU), `frag-tax prefetch [--dry-run]`.
+- `frag-tax submit env-check` (the one-minute environment test) and `submit microbench`;
+  `frag-tax verify-traces` and a `SHA256SUMS` file in every trace.
+- `docs/first-cluster-session.md`: the runbook (order, example outputs, failure tables, what to send back,
+  when to stop); `docs/validation-on-cluster.md` now agrees with it.
+- Fixed: a checkpoint followed directly by `empty_cache()` was placed after the release (false `validate`
+  mismatch); `snapshots_to_trace` raised a bare `KeyError` for a snapshot without `device_traces`.
+
 ### Fixed (simulator audit, `cluster-readiness` branch)
 - `per_process_memory_fraction` now sets `allowed_memory_maximum` only below 1.0 and rounds with
   `std::round`; fraction 1.0 no longer switches garbage collection on.
