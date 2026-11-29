@@ -7,6 +7,13 @@ inputs; with ``validate=True`` it also compares the policy's outputs and the ``m
 checkpoints with the recorded ones and reports the first disagreement (:mod:`frag_tax.sim.validate`).
 Inferring which entries are inputs is in :mod:`frag_tax.sim.trace_inference`.
 
+Pending frees (``record_stream``): the engine tracks which recorded addresses have a requested
+but not yet completed free. A synchronize inside the allocator (``empty_cache``, the OOM retry)
+completes all of them. ``EMPTY_CACHE`` (tagged or inferred) therefore completes every pending free
+for every policy before the cache is emptied, and a sync-caused ``FREE_COMPLETED`` (see
+:mod:`frag_tax.sim.trace_inference`) is applied to the native model right after the input that
+caused the synchronize, in case the model did not synchronize itself.
+
 Flow of one event (see ``docs/code-tour.md``): :meth:`Replayer.run` -> :meth:`Replayer._step` ->
 one ``_on_*`` handler -> the policy -> :meth:`Replayer._sample` records the metrics.
 """
@@ -135,6 +142,8 @@ class Replayer:
         )
         self.immediate_free = not trace.has_free_completed
         self.handles: dict[int, Handle] = {}  # recorded address -> policy handle
+        self.pending: dict[int, Handle] = {}  # recorded address -> handle with a requested, open free
+        self.deferred: list[Handle] = []  # sync-completed handles to complete after the next input
         self.dropped: set[int] = set()  # addresses whose allocation failed (on_oom="skip")
         self.pending_out: list[tuple[int, Event]] = []  # recorded outputs awaiting their input event
         self.checkpoints = sorted(trace.checkpoints, key=lambda c: c.event_index)
@@ -162,6 +171,8 @@ class Replayer:
                 self._sample(i)
             elif flow is _Flow.SAMPLE_ONLY:
                 self._sample(i)
+        else:
+            self._maybe_implicit_empty_cache(len(self.events) - 1, None)  # a trailing release run
         self.policy.finish()
         self.res.final_reserved = self.policy.reserved_bytes()
         self.res.policy_stats = self.policy.stats()
@@ -174,12 +185,15 @@ class Replayer:
         if self.native is not None:
             self.native.load_initial_state(self.trace.initial)
             self.handles.update(self.native.live_handles())
+            open_frees = set(self.native.pending_handles())
+            self.pending.update({a: h for a, h in self.handles.items() if h in open_frees})
             return
         for addr, requested, stream, state in initial_extents(self.trace.initial):
             h = self.policy.malloc(requested, stream, 0)  # other policies see them as ordinary allocations
             self.handles[addr] = h
             if state == STATE_PENDING_FREE:
                 self.policy.free_requested(h, 0)
+                self.pending[addr] = h
 
     def _step(self, i: int, ev: Event) -> _Flow:
         """Dispatch one event to its handler."""
@@ -196,29 +210,62 @@ class Replayer:
             self.pending_out.append((i, ev))
             return _Flow.SKIP
         if kind is EventKind.FREE_COMPLETED and self.sync_mask[i]:
-            return _Flow.SKIP  # caused by the allocator's own synchronize: the policy reproduces it
+            return self._on_sync_completed(ev)
         self._maybe_implicit_empty_cache(i, ev)
         if kind is EventKind.ALLOC:
-            return self._on_alloc(i, ev)
-        if kind is EventKind.FREE_REQUESTED:
-            return self._on_free_requested(ev)
-        if kind is EventKind.FREE_COMPLETED:
-            return self._on_free_completed(ev)
-        if kind is EventKind.EMPTY_CACHE:
-            return self._on_empty_cache(ev)
-        return self._on_oom_probe(i, ev)  # EventKind.OOM
+            flow = self._on_alloc(i, ev)
+        elif kind is EventKind.FREE_REQUESTED:
+            flow = self._on_free_requested(ev)
+        elif kind is EventKind.FREE_COMPLETED:
+            flow = self._on_free_completed(ev)
+        elif kind is EventKind.EMPTY_CACHE:
+            flow = self._on_empty_cache(ev)
+        else:
+            flow = self._on_oom_probe(i, ev)  # EventKind.OOM
+        self._complete_deferred(ev.t_us)
+        return flow
+
+    # -- pending frees ---------------------------------------------------------------------------
+    def _on_sync_completed(self, ev: Event) -> _Flow:
+        """A completion caused by the allocator's synchronize: the address is free for reuse now, and the
+        native model normally reproduces the completion itself inside the next input."""
+        if ev.addr in self.dropped:
+            self.dropped.discard(ev.addr)
+            return _Flow.SKIP
+        self.pending.pop(ev.addr, None)
+        self.deferred.append(self.handles.pop(ev.addr))
+        return _Flow.SKIP
+
+    def _complete_deferred(self, t: int) -> None:
+        """Complete sync-caused frees the policy has not completed itself (a no-op for those it has)."""
+        for h in self.deferred:
+            self.policy.free_completed(h, t)
+        self.deferred = []
+
+    def _complete_all_pending(self, t: int) -> None:
+        """``empty_cache`` synchronizes the device first, which completes every pending free."""
+        # src: c10/cuda/CUDACachingAllocator.cpp:4218-4262 release_cached_blocks
+        self._complete_deferred(t)
+        for addr, h in self.pending.items():
+            self.policy.free_completed(h, t)
+            del self.handles[addr]
+        self.pending = {}
 
     # -- input handlers -----------------------------------------------------------------------
-    def _maybe_implicit_empty_cache(self, i: int, ev: Event) -> None:
-        """Released segments that no allocation explains are an ``empty_cache()`` call."""
+    def _maybe_implicit_empty_cache(self, i: int, ev: Event | None) -> None:
+        """Released segments that no allocation explains are an ``empty_cache()`` call (all policies).
+
+        ``ev`` is the next input event, or ``None`` at the end of the trace.
+        """
         if (
             self.opt.infer_sync
-            and self.native is not None
             and self.pending_out
-            and ev.kind not in IMPLICIT_EMPTY_CACHE_EXCLUDED
+            and (ev is None or ev.kind not in IMPLICIT_EMPTY_CACHE_EXCLUDED)
             and all(e.kind in RELEASE_KINDS for _, e in self.pending_out)
         ):
-            self.policy.empty_cache(ev.t_us)
+            t = self.pending_out[-1][1].t_us
+            self._complete_all_pending(t)
+            self.policy.empty_cache(t)
             self._compare_outputs()
             self.res.n_input_events += 1
             self._sample(i)
@@ -256,6 +303,7 @@ class Replayer:
             del self.handles[ev.addr]
         else:
             self.policy.free_requested(h, ev.t_us)
+            self.pending[ev.addr] = h
         return _Flow.FINISH
 
     def _on_free_completed(self, ev: Event) -> _Flow:
@@ -263,11 +311,13 @@ class Replayer:
         if ev.addr in self.dropped:
             self.dropped.discard(ev.addr)
             return _Flow.SKIP
+        self.pending.pop(ev.addr, None)
         self.policy.free_completed(self.handles.pop(ev.addr), ev.t_us)
         return _Flow.FINISH
 
     def _on_empty_cache(self, ev: Event) -> _Flow:
         self.res.n_input_events += 1
+        self._complete_all_pending(ev.t_us)
         self.policy.empty_cache(ev.t_us)
         self._compare_outputs()
         return _Flow.FINISH

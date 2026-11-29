@@ -11,8 +11,9 @@ Follow a single `ALLOC` event of 3 MiB through `ftax replay trace.ftrace -p pyto
    recorded initial state (`NativeAllocator.load_initial_state` -> `sim.restore`), takes a first
    sample, and calls `Replayer._step(i, event)` for every event.
 4. **Dispatch** - `_step` skips private pools and output events (they are buffered in
-   `pending_out`), skips completions the allocator caused itself (`trace_inference.sync_inferred_mask`),
-   then routes `EventKind.ALLOC` to `Replayer._on_alloc`.
+   `pending_out`), defers completions the allocator caused itself (`trace_inference.sync_inferred_mask`)
+   until after the next input (the native model normally reproduces them inside that input; if it
+   did not synchronize, the deferred completion is applied then), then routes `EventKind.ALLOC` to `Replayer._on_alloc`.
 5. **Allocation** - `_on_alloc` calls `policy.malloc(size, stream, t)`:
     1. `NativeAllocator.malloc` -> `_malloc`. `rules.round_size` turns 3 MiB into 3145728 B;
        `_pool_for` (-> `rules.pool_kind_for`) picks `large_blocks`;

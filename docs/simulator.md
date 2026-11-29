@@ -45,7 +45,13 @@ Known ambiguities when reading a real trace (the trace does not label causes):
   mismatch. The converter tags `empty_cache()` calls (`ftax:empty_cache`) to avoid the same problem
   there; allocator-internal synchronizes cannot be tagged.
 * A run of `SEGMENT_FREE`/`SEGMENT_UNMAP` that is not followed by a segment allocation or OOM is read as
-  an `empty_cache()` call when no tag is present.
+  an `empty_cache()` call when no tag is present, for every policy, so all policies replay the same
+  program. Every `empty_cache()` (tagged or inferred) first completes all pending frees, because
+  PyTorch synchronizes the device before releasing memory (`release_cached_blocks`).
+* A sync-caused `FREE_COMPLETED` is not replayed as an input to the native model, which reproduces it
+  inside the next `malloc`. If the model does not synchronize there (for example with a larger
+  capacity than the real device), the completion is applied right after that input, so the block
+  never stays pending longer than it did on the device.
 * Restoring an initial state: PyTorch's size-tie-breaking counter is not in the snapshot, so
   segments get counters in address order, and all expandable runs of one (pool, stream) are one segment.
 
@@ -114,6 +120,7 @@ fails if it is stale and another checks each range and anchor against `refs/pyto
 | `frag_tax/sim/constants.py:22` | large_segment_size_ | [`c10/core/AllocatorConfig.h` L338-338](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.h#L338-L338) |
 | `frag_tax/sim/constants.py:26` | kRoundUpPowerOfTwoIntervals | [`c10/core/AllocatorConfig.cpp` L12-17](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/core/AllocatorConfig.cpp#L12-L17) |
 | `frag_tax/sim/constants.py:32` | growableReserveBytes | [`c10/cuda/CUDACachingAllocator.cpp` L418-457](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L418-L457) |
+| `frag_tax/sim/engine.py:247` | release_cached_blocks | [`c10/cuda/CUDACachingAllocator.cpp` L4218-4262](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L4218-L4262) |
 | `frag_tax/sim/native.py:96` | get_stat_types_for_pool | [`c10/cuda/CUDACachingAllocator.cpp` L3829-3835](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L3829-L3835) |
 | `frag_tax/sim/native.py:113` | registration_counter_global.fetch_add | [`c10/cuda/CUDACachingAllocator.cpp` L3544-3547](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L3544-L3547) |
 | `frag_tax/sim/native.py:137` | get_free_block (gc counter guard) | [`c10/cuda/CUDACachingAllocator.cpp` L3871-3878](https://github.com/pytorch/pytorch/blob/31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457/c10/cuda/CUDACachingAllocator.cpp#L3871-L3878) |

@@ -319,3 +319,139 @@ def test_all_policies_replay_a_synthetic_fsdp_trace() -> None:
     ):
         r = replay(tr, create_policy(name), ReplayOptions(frag_samples=10))
         assert r.peak_reserved >= r.peak_allocated > 0, name
+
+
+# -- pending frees completed by the allocator itself (synchronize) ----------------------------------------
+def _entry(action: str, addr: int, size: int, t: int, tag: str = "") -> dict[str, Any]:
+    return {"action": action, "addr": addr, "size": size, "stream": 0, "time_us": t, "user_metadata": tag}
+
+
+A, B = 0x7000_0000, 0x7200_0000
+
+
+def _sync_then_reuse_trace() -> Trace:
+    """A real-trace shape (capacity 24 MiB): a 3 MiB block is pending (``record_stream``); a 18 MiB
+    request fails cudaMalloc (20 + 2 + 18 > 24), the retry synchronizes (``FREE_COMPLETED``), releases
+    both now-empty segments and allocates 18 MiB at the same address. A later request reuses it again."""
+    from frag_tax.capture.convert import snapshot_to_events
+
+    raw = [
+        _entry("segment_alloc", A, 20 * MiB, 1),
+        _entry("alloc", A, 3 * MiB, 1),
+        _entry("free_requested", A, 3 * MiB, 2),
+        _entry("segment_alloc", B, 2 * MiB, 2),
+        _entry("alloc", B, 512, 2),  # something between the request and the sync
+        _entry("free_requested", B, 512, 2),
+        _entry("free_completed", B, 512, 2),
+        _entry("free_completed", A, 3 * MiB, 3),  # caused by the allocator's synchronize
+        _entry("segment_free", A, 20 * MiB, 3),
+        _entry("segment_free", B, 2 * MiB, 3),
+        _entry("segment_alloc", A, 18 * MiB, 3),
+        _entry("alloc", A, 18 * MiB, 3),
+        _entry("free_requested", A, 18 * MiB, 4),
+        _entry("free_completed", A, 18 * MiB, 4),
+        _entry("alloc", A, 3 * MiB, 5),
+    ]
+    events, _ = snapshot_to_events({"device_traces": [raw]})
+    return Trace(events=events)
+
+
+def test_sync_completed_block_whose_address_is_reused_replays() -> None:
+    tr = _sync_then_reuse_trace()
+    assert _sync_inferred_mask(tr.events)[7]  # the 3 MiB completion is read as sync-caused
+    sim = NativeAllocator("", DeviceModel(capacity_bytes=24 * MiB))
+    res = replay(tr, sim, ReplayOptions(validate=True))
+    assert res.mismatch is None, res.mismatch.render() if res.mismatch else ""
+    assert sim.pending_handles() == [] and res.final_reserved == 18 * MiB
+
+
+def test_sync_completion_is_applied_even_when_the_model_did_not_synchronize() -> None:
+    """Unlimited capacity: the model's cudaMalloc never fails, so it never synchronizes. The real device
+    did, so the block must still become free (it used to stay pending for the rest of the replay)."""
+    tr = _sync_then_reuse_trace()
+    sim = NativeAllocator("")
+    res = replay(tr, sim, ReplayOptions())
+    assert sim.pending_handles() == []
+    # 20 MiB + 2 MiB (small pool) + 18 MiB, and the last 3 MiB request reuses the freed block
+    assert res.final_reserved == 40 * MiB and res.policy_stats["num_device_alloc"] == 3
+
+
+def _tagged_empty_cache_trace() -> Trace:
+    """A pending free, a tagged ``empty_cache()`` (whose FREE_COMPLETED the converter drops), then the
+    same address is allocated again; at the end everything is freed and the cache emptied."""
+    from frag_tax.capture.convert import TAG_EMPTY_CACHE, snapshot_to_events
+
+    raw = [
+        _entry("segment_alloc", B, 2 * MiB, 0),
+        _entry("alloc", B, 512, 0),
+        _entry("free_requested", B, 512, 0),
+        _entry("free_completed", B, 512, 0),
+        _entry("segment_alloc", A, 20 * MiB, 1),
+        _entry("alloc", A, 3 * MiB, 1),
+        _entry("free_requested", A, 3 * MiB, 2),
+        _entry("free_completed", A, 3 * MiB, 3, TAG_EMPTY_CACHE),
+        _entry("segment_free", A, 20 * MiB, 3, TAG_EMPTY_CACHE),
+        _entry("segment_free", B, 2 * MiB, 3, TAG_EMPTY_CACHE),
+        _entry("segment_alloc", A, 20 * MiB, 4),
+        _entry("alloc", A, 3 * MiB, 4),
+        _entry("free_requested", A, 3 * MiB, 5),
+        _entry("free_completed", A, 3 * MiB, 5),
+        _entry("segment_free", A, 20 * MiB, 6, TAG_EMPTY_CACHE),
+    ]
+    events, _ = snapshot_to_events({"device_traces": [raw]})
+    return Trace(events=events)
+
+
+@pytest.mark.parametrize("spec", ["pytorch_native", "bestfit_global", "size_classes", "buddy", "learned"])
+def test_empty_cache_completes_pending_frees_for_every_policy(spec: str) -> None:
+    """``empty_cache`` synchronizes the device (L4218-4262 -> L4440-4482), so every pending free has
+    completed afterwards, whatever the allocator. The converter therefore drops those completions."""
+    tr = _tagged_empty_cache_trace()
+    pol = create_policy(spec)
+    res = replay(tr, pol, ReplayOptions(validate=spec == "pytorch_native"))
+    assert res.mismatch is None
+    if pol.empty_cache_releases_all:
+        assert pol.reserved_bytes() == 0 and pol.allocated_bytes() == 0
+    if isinstance(pol, NativeAllocator):
+        assert pol.pending_handles() == []
+
+
+@pytest.mark.parametrize("spec", ["bestfit_global", "size_classes", "buddy"])
+def test_untagged_empty_cache_is_inferred_for_every_policy(spec: str) -> None:
+    """A release run that no allocation explains is an ``empty_cache()`` call for all policies, so they
+    are compared on the same program (it used to be replayed only for the native model)."""
+    b = TraceBuilder()
+    b.alloc("a", 5 * MiB)
+    b.free("a")
+    recorded = record_with_native(Trace(events=[*b.build().events, Event(9, EventKind.EMPTY_CACHE, 0, 0, 0)]))
+    assert EventKind.EMPTY_CACHE not in {e.kind for e in recorded.events}  # untagged, as in a real trace
+    pol = create_policy(spec)
+    replay(recorded, pol, ReplayOptions())
+    assert pol.reserved_bytes() == 0
+
+
+def test_record_with_native_emits_sync_completions_where_the_allocator_synchronizes() -> None:
+    """Like a real trace, the completion caused by the retry's synchronize precedes the releases, and
+    the program's later completion of the same block is not repeated."""
+    b = TraceBuilder()
+    b.alloc("a", 3 * MiB)  # 20 MiB segment, 17 MiB free remainder
+    b.free_requested("a")  # pending (record_stream)
+    b.alloc("tmp", 512)  # 2 MiB small segment; keeps the sync completion from looking like an immediate free
+    b.free("tmp")
+    b.alloc("b", 18 * MiB)  # 17 < 18 and 22 + 18 > 24 MiB: cudaMalloc fails -> synchronize, release, retry
+    b.free_completed("a")
+    b.free("b")
+    tr = record_with_native(b.build(), "", DeviceModel(capacity_bytes=24 * MiB))
+    kinds = [e.kind for e in tr.events]
+    i = kinds.index(EventKind.SEGMENT_FREE)
+    assert kinds[i - 1] is EventKind.FREE_COMPLETED and tr.events[i - 1].size == 3 * MiB
+    assert kinds[i : i + 4] == [EventKind.SEGMENT_FREE] * 2 + [EventKind.SEGMENT_ALLOC, EventKind.ALLOC]
+    assert sum(1 for e in tr.events if e.kind is EventKind.FREE_COMPLETED and e.size == 3 * MiB) == 1
+    for cap in (24 * MiB, None):
+        sim = NativeAllocator("", DeviceModel(capacity_bytes=cap))
+        res = replay(tr, sim, ReplayOptions(validate=cap is not None))
+        assert res.mismatch is None and sim.pending_handles() == []
+    small = replay(tr, NativeAllocator("", DeviceModel(capacity_bytes=4 * MiB)), ReplayOptions(on_oom="skip"))
+    assert (
+        small.n_dropped_allocs == 2
+    )  # the 3 MiB (20 MiB segment) and 18 MiB requests; their frees are skipped

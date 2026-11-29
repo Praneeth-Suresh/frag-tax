@@ -25,7 +25,10 @@ def record_with_native(
     """Replay the inputs of ``trace`` on the native model and emit a full recorded-style trace.
 
     ``ALLOC`` events whose allocation fails become ``OOM`` events (and their frees are dropped),
-    matching what a real run that caught the error would record.
+    matching what a real run that caught the error would record. A pending free that the allocator
+    completes by synchronizing (the OOM retry, ``empty_cache``) gets its ``FREE_COMPLETED`` entry
+    right before that operation's ``SEGMENT_*`` outputs, as in a real trace, and the program's own
+    later completion of the same block is dropped (the block has no outstanding events by then).
 
     Args:
         trace: Input events (``ALLOC``, ``FREE_REQUESTED``, ``FREE_COMPLETED``, ``EMPTY_CACHE``).
@@ -38,11 +41,20 @@ def record_with_native(
     handles: dict[int, Handle] = {}
     lost: set[int] = set()
     sim_addr: dict[int, int] = {}
+    sim_stream: dict[int, int] = {}
     cps: list[Checkpoint] = []
     immediate = not trace.has_free_completed
     t = 0
+    pending: dict[Handle, tuple[int, int, int]] = {}  # handle -> (trace addr, sim addr, requested size)
+    sync_done: set[int] = set()  # trace addresses whose free the allocator completed itself
 
     def emit_outputs() -> None:
+        still = set(sim.pending_handles())
+        for h in [h for h in pending if h not in still]:  # completed by a synchronize
+            taddr, saddr, size = pending.pop(h)
+            out.append(Event(t, EventKind.FREE_COMPLETED, sim_stream[taddr], saddr, size))
+            sync_done.add(taddr)
+            del handles[taddr]
         for se in sim.drain_events():
             out.append(Event(t, se.kind, se.stream, se.addr, se.size))
 
@@ -58,9 +70,13 @@ def record_with_native(
                 emit_outputs()
                 handles[ev.addr] = h
                 sim_addr[ev.addr] = sim.address_of(h)
+                sim_stream[ev.addr] = ev.stream
                 out.append(Event(t, EventKind.ALLOC, ev.stream, sim_addr[ev.addr], ev.size))
         elif ev.kind in (EventKind.FREE_REQUESTED, EventKind.FREE_COMPLETED):
             if ev.addr in lost:
+                continue
+            if ev.kind is EventKind.FREE_COMPLETED and ev.addr in sync_done:
+                sync_done.discard(ev.addr)
                 continue
             h = handles[ev.addr]
             addr = sim_addr[ev.addr]
@@ -72,7 +88,9 @@ def record_with_native(
                     del handles[ev.addr]
                 else:
                     sim.free_requested(h, t)
+                    pending[h] = (ev.addr, addr, ev.size)
             else:
+                pending.pop(h)
                 sim.free_completed(h, t)
                 out.append(Event(t, EventKind.FREE_COMPLETED, ev.stream, addr, ev.size))
                 del handles[ev.addr]
