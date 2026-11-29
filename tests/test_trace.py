@@ -166,6 +166,39 @@ def test_safe_pickle_refuses_code_execution(tmp_path: Path) -> None:
     assert load_snapshot_pickle(f) == {"segments": []}
 
 
+@pytest.mark.parametrize("protocol", [3, 4, 5])
+def test_safe_pickle_keeps_bytearray_values(protocol: int) -> None:
+    data = {"blob": bytearray(b"abc"), "empty": bytearray()}
+    assert safe_loads(pickle.dumps(data, protocol=protocol)) == data
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"cbuiltins\nbytearray\nI1000000000000\n\x85R.",  # bytearray(10**12): 1 TB from 34 bytes
+        b"cbuiltins\nbytearray\nI100\n\x85R.",  # any integer size, however small
+        b"cbuiltins\nbytearray\nI01\n\x85R.",  # bool True is an int too
+    ],
+)
+def test_safe_pickle_refuses_memory_amplification(payload: bytes) -> None:
+    """``bytearray(n)`` is allow-listed for real bytearray values, but must not allocate ``n`` bytes."""
+    with pytest.raises(UnsafePickleError, match="bytearray"):
+        safe_loads(payload)
+
+
+def test_safe_pickle_refuses_globals_reached_through_other_opcodes() -> None:
+    import copyreg
+
+    copyreg.add_extension("os", "system", 0x7FF0)  # EXT2 looks the global up via find_class too
+    try:
+        with pytest.raises(UnsafePickleError):
+            safe_loads(b"\x80\x02\x83\xf0\x7f.")
+    finally:
+        copyreg.remove_extension("os", "system", 0x7FF0)
+    with pytest.raises(pickle.UnpicklingError):
+        safe_loads(b"\x80\x02X\x01\x00\x00\x00xQ.")  # BINPERSID: no persistent_load
+
+
 # -- snapshot conversion ------------------------------------------------------------------------------
 def snap(
     entries: list[dict[str, object]], segments: list[dict[str, object]] | None = None
