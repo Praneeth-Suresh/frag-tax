@@ -17,6 +17,7 @@ from frag_tax.sim.trace_inference import sync_inferred_mask as _sync_inferred_ma
 from frag_tax.trace import synthetic
 from frag_tax.trace.builder import TraceBuilder
 from frag_tax.trace.schema import Checkpoint, Event, EventKind, InitialBlock, InitialSegment, Trace
+from frag_tax.trace.validate import validate_trace
 from frag_tax.units import MiB
 from tests.fake_torch import FakeTorch
 
@@ -455,3 +456,29 @@ def test_record_with_native_emits_sync_completions_where_the_allocator_synchroni
     assert (
         small.n_dropped_allocs == 2
     )  # the 3 MiB (20 MiB segment) and 18 MiB requests; their frees are skipped
+
+
+def test_record_with_native_forgets_a_sync_completion_when_the_address_is_reused() -> None:
+    """A block completed by the allocator's own synchronize is remembered so the program's later completion
+    is not written twice. If the program never sends one, the memory must not swallow the completion of a
+    *different* allocation that reuses the address."""
+    A_ = 0x1000
+    ev = [
+        Event(1, EventKind.ALLOC, 0, A_, 3 * MiB),
+        Event(2, EventKind.FREE_REQUESTED, 0, A_, 3 * MiB),  # pending (record_stream)
+        Event(
+            3, EventKind.ALLOC, 0, 0x9000, 18 * MiB
+        ),  # cudaMalloc fails -> synchronize completes the 3 MiB block
+        Event(
+            4, EventKind.ALLOC, 0, A_, 512
+        ),  # the address is used again; no completion was ever sent for the first
+        Event(5, EventKind.FREE_REQUESTED, 0, A_, 512),
+        Event(6, EventKind.FREE_COMPLETED, 0, A_, 512),  # belongs to the second allocation
+    ]
+    tr = record_with_native(Trace(events=ev), "", DeviceModel(capacity_bytes=24 * MiB))
+    sim_completions = [e.size for e in tr.events if e.kind is EventKind.FREE_COMPLETED]
+    assert sim_completions == [
+        3 * MiB,
+        512,
+    ]  # one caused by the synchronize, one by the program (lost before)
+    validate_trace(tr)  # every completion matches a requested free

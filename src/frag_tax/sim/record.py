@@ -61,6 +61,7 @@ def record_with_native(
     for i, ev in enumerate(trace.events):
         t = ev.t_us
         if ev.kind is EventKind.ALLOC:
+            sync_done.discard(ev.addr)  # a reused address starts a new allocation: its completion is its own
             try:
                 h = sim.malloc(ev.size, ev.stream, t)
             except OutOfMemory:
