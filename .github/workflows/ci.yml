@@ -39,7 +39,10 @@ jobs:
           mkdir -p /tmp/sb && for f in tests/data/golden/*.sbatch; do shellcheck -s bash "$f"; done
       - name: Docs build (strict, no warnings)
         run: uv run mkdocs build --strict
-  smoke-workloads:
+  torch-tests:
+    # The main job has no torch, so every test that imports it is skipped there. Run the whole suite
+    # with the CPU torch stack so those tests (workload smoke runs, capture signature check, the
+    # extending examples, the fake-torch layers) really execute. -rs lists what is still skipped.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,8 +50,10 @@ jobs:
       - run: |
           uv sync --extra solver --group dev --frozen
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu
-          uv pip install transformers peft accelerate
-          uv run --no-sync pytest tests/test_workloads.py -q
+          uv pip install transformers peft accelerate datasets
+          uv run --no-sync pytest -q -rs | tee pytest.log
+          # only the GPU tests may be skipped here
+          ! grep -E "SKIPPED.*(could not import|importorskip)" pytest.log
   slow-properties:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest

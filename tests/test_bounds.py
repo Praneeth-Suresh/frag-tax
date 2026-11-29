@@ -195,7 +195,7 @@ def test_window_items_prefers_live_at_peak() -> None:
     assert len(picked) == 2 and all(it.size == 10 for it in picked)
     picked = window_items(inst, 3)
     assert len(picked) == 3
-    assert len(window_items(inst, 10, at=7)) >= 1
+    assert window_items(inst, 10, at=7) == [Item(6, 9, 1)]  # the only item live at 7; nothing overlaps it
 
 
 def _pending_overlap_trace() -> Trace:

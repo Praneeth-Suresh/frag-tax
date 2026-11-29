@@ -6,6 +6,9 @@ The default profile runs 60 examples per test; ``HYPOTHESIS_PROFILE=slow`` runs 
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -20,6 +23,7 @@ from frag_tax.sim.engine import ReplayOptions, replay
 from frag_tax.sim.native import NativeAllocator
 from frag_tax.sim.policy import AllocatorPolicy, OutOfMemory, create_policy
 from frag_tax.sim.record import record_with_native
+from frag_tax.trace.builder import TraceBuilder
 from frag_tax.trace.schema import Trace
 from frag_tax.units import MiB
 from tests.strategies import CAPACITY, CONFS, scripts, traces
@@ -128,8 +132,8 @@ def test_every_policy_accounting_and_release(name: str, ops: list[tuple[str, int
         elif kind == "e":
             pol.empty_cache(0)
         assert pol.allocated_bytes() <= pol.reserved_bytes()
-        assert pol.requested_live_bytes() >= 0
-        assert sum(pol.free_block_sizes()) >= 0
+        assert 0 <= pol.requested_live_bytes() <= pol.allocated_bytes()  # every policy only rounds up
+        assert sum(pol.free_block_sizes()) <= pol.reserved_bytes() - pol.allocated_bytes()
     for h in live:
         pol.free(h, 0)
     pol.empty_cache(0)
@@ -185,3 +189,67 @@ def test_free_everything_reserved_never_exceeds_peak_requested_blowup(data: st.D
     tr = data.draw(traces(max_events=40))
     res = replay(tr, NativeAllocator(""), ReplayOptions())
     assert all(r >= q for r, q in zip(res.reserved, res.requested, strict=True))
+
+
+ONLINE_POLICIES = tuple(n for n in BUILTIN_POLICIES if n != "offline_packer")
+
+
+def prefix_consistent(make: Callable[[], AllocatorPolicy], tr: Trace, k: int) -> bool:
+    """Whether the timeline after k events is the same with and without the rest of the trace."""
+    opts = ReplayOptions(frag_samples=0)
+    full = replay(tr, make(), opts)
+    part = replay(Trace(events=tr.events[:k], meta=tr.meta), make(), opts)
+    return list(full.reserved[: k + 1]) == list(part.reserved) and (
+        list(full.allocated[: k + 1]) == list(part.allocated)
+    )
+
+
+@given(tr=traces(max_events=40), cut=st.integers(0, 40))
+def test_online_policies_cannot_see_the_future(tr: Trace, cut: int) -> None:
+    """The state after event k must be identical whether or not the trace continues. ``prepare``
+    receives the whole trace, so an online policy that peeked at it would fail here. (The offline
+    packer is labeled offline and excluded.)"""
+    k = min(cut, len(tr.events))
+    for name in ONLINE_POLICIES:
+        assert create_policy(name).online
+        assert prefix_consistent(functools.partial(create_policy, name), tr, k), name
+
+
+def test_the_prefix_check_catches_a_policy_that_peeks_at_the_trace() -> None:
+    class Peeker(NativeAllocator):
+        """Claims to be online but reserves the trace's total allocation volume up front."""
+
+        def prepare(self, trace: Trace) -> None:
+            self.peek = sum(e.size for e in trace.events if e.kind.name == "ALLOC")
+
+        def reserved_bytes(self) -> int:
+            return super().reserved_bytes() + getattr(self, "peek", 0)
+
+    b = TraceBuilder()
+    b.alloc("a", MiB)
+    b.alloc("b", MiB)
+    tr = b.build()
+    assert prefix_consistent(lambda: NativeAllocator(""), tr, 1)
+    assert not prefix_consistent(lambda: Peeker(""), tr, 1)
+
+
+def test_offline_packer_is_labeled_offline_and_does_look_ahead() -> None:
+    """The counter-example that makes the property above meaningful: the offline packer's early
+    reserved bytes depend on what comes later."""
+    b = TraceBuilder()
+    b.alloc("a", 10 * MiB)
+    b.alloc("b", 10 * MiB)
+    full = b.build()
+    short = Trace(events=full.events[:1])
+    opts = ReplayOptions(frag_samples=0)
+    assert not create_policy("offline_packer").online
+    a = replay(full, create_policy("offline_packer"), opts)
+    s = replay(short, create_policy("offline_packer"), opts)
+    # same prefix of events, same reserved here, but the arena layout was fixed knowing about b
+    assert a.reserved[1] == s.reserved[1] == 10 * MiB
+    p = create_policy("offline_packer")
+    p.prepare(full)
+    assert p.stats()["packing_peak"] == 20 * MiB  # fixed before the first malloc
+    q = create_policy("offline_packer")
+    q.prepare(short)
+    assert q.stats()["packing_peak"] == 10 * MiB
