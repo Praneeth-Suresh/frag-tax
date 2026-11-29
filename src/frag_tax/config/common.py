@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from frag_tax.capture.recorder import CaptureConfig
 
@@ -16,6 +16,25 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
 
+_PATH_FORBIDDEN = re.compile(r"[\"'`\x00-\x1f\x7f]")
+
+
+def check_path_text(value: str, field: str) -> str:
+    """Reject quote, backtick and control characters in a path-valued setting.
+
+    A leading ``"`` makes a *relative* path whose first component is ``"``: ``"/tmp/x"`` once
+    created a directory tree named ``"/tmp/x"`` inside the repository. The characters are never
+    part of a legitimate path here, so fail with a clear message instead of creating it.
+    """
+    bad = _PATH_FORBIDDEN.search(value)
+    if bad:
+        raise ValueError(
+            f"{field}={value!r} contains a quote or control character ({bad.group()!r}). "
+            "Remove the quotes: pass --set run.out_dir=results/x (the shell already strips quotes)."
+        )
+    return value
+
+
 class RunSettings(Strict):
     """Reproducibility and output settings."""
 
@@ -24,6 +43,11 @@ class RunSettings(Strict):
     smoke: bool = Field(False, description="tiny random-init model on CPU, tracing mocked out")
     out_dir: Path = Path("results/run")
     steps: int = Field(20, ge=1)
+
+    @field_validator("out_dir", mode="before")
+    @classmethod
+    def _out_dir(cls, v: object) -> object:
+        return check_path_text(str(v), "run.out_dir") and v
 
 
 class AllocSettings(Strict):
@@ -59,6 +83,11 @@ class SlurmSettings(Strict):
         if v is not None and not re.fullmatch(r"[A-Za-z0-9._,|&()-]+", v):
             raise ValueError(f"{v!r}: only letters, digits and . _ , | & ( ) - are allowed")
         return v
+
+    @field_validator("log_dir", "venv")
+    @classmethod
+    def _paths(cls, v: str | None, info: ValidationInfo) -> str | None:
+        return v if v is None else check_path_text(v, f"slurm.{info.field_name}")
 
     @field_validator("time")
     @classmethod

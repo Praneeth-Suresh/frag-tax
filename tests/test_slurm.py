@@ -141,9 +141,9 @@ def test_unknown_config_keys_are_errors() -> None:
 
 
 def test_paths_with_spaces_are_quoted() -> None:
-    cfg = parse_config({"workload": "inference", "run": {"out_dir": "my results/it's"}})
+    cfg = parse_config({"workload": "inference", "run": {"out_dir": "my results/a$b;c"}})
     text = render_sbatch(cfg, "my results/config.yaml")
-    assert "'my results/config.yaml'" in text
+    assert "'my results/config.yaml'" in text and "'my results/a$b;c'" in text
 
 
 @pytest.mark.parametrize("workload", WORKLOADS)
@@ -301,3 +301,64 @@ def test_override_quotes_are_stripped_so_no_quote_named_directories_appear(tmp_p
         parse_overrides(["nokey"])
     cfg = load_config(CONFIGS / "inference.yaml", parse_overrides(['run.out_dir="%s"' % (tmp_path / "o")]))
     assert str(cfg.run.out_dir) == str(tmp_path / "o")
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["run.out_dir", "slurm.log_dir", "slurm.venv"],
+)
+@pytest.mark.parametrize("bad", ['"/tmp/smoke_fsdp"', "'/tmp/x'", '/tmp/a"b', "/tmp/`id`", "/tmp/a\nb"])
+def test_path_fields_reject_quote_characters(field: str, bad: str) -> None:
+    """Regression: a value like ``"/tmp/smoke_fsdp"`` with its quotes kept is a *relative* path whose
+    first component is ``"``, so smoke runs wrote a tree named ``"/tmp/smoke_*"`` into the repository."""
+    from pydantic import ValidationError
+
+    from frag_tax.config.workloads import parse_config
+
+    section, key = field.split(".")
+    with pytest.raises(ValidationError, match="quote|control"):
+        parse_config({"workload": "inference", section: {key: bad}})
+
+
+@pytest.mark.parametrize(
+    ("override", "want"),
+    [
+        ('run.out_dir="/tmp/x"', "/tmp/x"),
+        ("run.out_dir='/tmp/x'", "/tmp/x"),  # single quotes are not JSON; they used to survive
+        ("run.out_dir=/tmp/x", "/tmp/x"),
+        ("run.out_dir=it's", "it's"),  # an apostrophe inside a value is not a wrapping quote
+        ("run.out_dir='", "'"),
+    ],
+)
+def test_overrides_unwrap_one_level_of_matching_quotes(override: str, want: str) -> None:
+    from frag_tax.config.workloads import parse_overrides
+
+    assert parse_overrides([override])["run.out_dir"] == want
+
+
+def test_a_quoted_path_in_a_yaml_config_is_rejected_not_created(tmp_path: Path) -> None:
+    cfg = tmp_path / "c.yaml"
+    cfg.write_text("workload: inference\nrun:\n  out_dir: '\"/tmp/smoke_inference\"'\n")
+    with pytest.raises(ValueError, match="quote"):
+        load_config(cfg)
+    assert not (tmp_path / '"').exists()
+
+
+def test_the_repository_ignores_and_does_not_track_quote_named_directories() -> None:
+    import subprocess
+
+    root = Path(__file__).resolve().parent.parent
+    tracked = (
+        subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True)
+        .stdout.decode()
+        .split("\0")
+    )
+    assert [t for t in tracked if '"' in t or "'" in t] == []
+    for name in (
+        '"/tmp/smoke_fsdp"/x',
+        '"/tmp/smoke_hf_train"/x',
+        '"/tmp/smoke_inference"/x',
+        '"/tmp/smoke_lora_swap"/x',
+    ):
+        r = subprocess.run(["git", "check-ignore", "-q", "--no-index", name], cwd=root, check=False)
+        assert r.returncode == 0, f"{name} is not git-ignored"

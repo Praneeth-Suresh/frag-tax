@@ -102,9 +102,10 @@ def parse_overrides(items: list[str]) -> dict[str, Any]:
     """Parse ``KEY=VALUE`` strings into ``{"dotted.key": value}``.
 
     ``VALUE`` is read as JSON when it is valid JSON (numbers, booleans, lists, and *quoted strings*,
-    whose quotes are removed) and as a plain string otherwise. Both ``--set run.out_dir=results/x``
-    and ``--set 'run.out_dir="results/x"'`` therefore give ``results/x``; keeping the quote
-    characters once created directories literally named ``"results"``.
+    whose quotes are removed) and as a plain string otherwise; one pair of matching single quotes is
+    removed too. ``--set run.out_dir=results/x``, ``--set 'run.out_dir="results/x"'`` and
+    ``--set "run.out_dir='results/x'"`` therefore all give ``results/x``. Quote characters that remain
+    in a path setting are rejected by the config schema (``check_path_text``).
     """
     import json
 
@@ -116,7 +117,8 @@ def parse_overrides(items: list[str]) -> dict[str, Any]:
         try:
             out[key] = json.loads(raw)
         except json.JSONDecodeError:
-            out[key] = raw
+            # single quotes are not JSON; unwrap one matching pair like the double-quoted form
+            out[key] = raw[1:-1] if len(raw) >= 2 and raw[0] == raw[-1] == "'" else raw
     return out
 
 

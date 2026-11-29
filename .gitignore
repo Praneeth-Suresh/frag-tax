@@ -16,7 +16,12 @@ coverage.json
 slurm-logs/
 report/
 /results/
+# a quoted relative path (--set run.out_dir='"/tmp/x"') once created a top-level directory named "
+# and the trees "/tmp/smoke_fsdp", "/tmp/smoke_hf_train", "/tmp/smoke_inference", "/tmp/smoke_lora_swap"
+/"/
+/'/
 "*/
+/smoke_*/
 *.ftrace/
 !examples/*.ftrace/
 coverage.json
