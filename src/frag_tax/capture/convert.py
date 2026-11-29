@@ -177,7 +177,10 @@ def snapshots_to_trace(
     Raises:
         RingBufferOverflowError: if events may have been dropped.
     """
-    raw = final["device_traces"][device]
+    try:
+        raw = final["device_traces"][device]
+    except (KeyError, IndexError) as e:
+        raise SnapshotFormatError(f"snapshot has no device_traces[{device}]") from e
     check_ring_buffer(raw, max_entries)
     events, cp_first = snapshot_to_events(final, device)
     cps = []

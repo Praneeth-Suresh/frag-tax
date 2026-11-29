@@ -47,6 +47,19 @@ def resolved_log_dir(slurm: SlurmSettings, profile: ClusterProfile) -> str:
     return slurm.log_dir or profile.paths.log_dir
 
 
+@dataclass(frozen=True)
+class Step:
+    """One titled command of a multi-step job (``python ...`` or ``nvidia-smi``), launched like the body.
+
+    ``tolerate`` lets the job go on when the step fails (diagnostics such as ``nvidia-smi``); the last
+    step decides the job's exit status.
+    """
+
+    title: str
+    command: str  #: already quoted
+    tolerate: bool = False
+
+
 @dataclass
 class JobSpec:
     """One job to render: its Slurm block, what to run and what to create and export first."""
@@ -59,6 +72,8 @@ class JobSpec:
     mkdirs: list[str] = field(default_factory=list)
     exports: dict[str, str] = field(default_factory=dict)  # name -> already quoted value
     alloc_conf: str = ""
+    preamble: list[str] = field(default_factory=list)  #: raw bash lines run once before the steps
+    steps: list[Step] = field(default_factory=list)  #: when given, these replace the single workload command
 
 
 def _partition_name(slurm: SlurmSettings, profile: ClusterProfile) -> str | None:
@@ -145,7 +160,21 @@ def _container_prefix(profile: ClusterProfile) -> tuple[list[str], list[str]]:
     return [], [*cmd, *c.extra_args, c.image]
 
 
+def _step_lines(spec: JobSpec, profile: ClusterProfile) -> list[str]:
+    """Titled steps, each one task on the allocation, inside the container if the profile has one."""
+    srun_flags, prefix = _container_prefix(profile)
+    base = " ".join(["srun", *profile.slurm.srun_extra_args, *srun_flags, *prefix])
+    out: list[str] = []
+    for st in spec.steps:
+        out.append(f"echo {shlex.quote(f'== {st.title} ==')}")
+        tail = f' || echo "{st.title} failed (exit $?)"' if st.tolerate else ""
+        out.append(f"{base} {st.command}{tail}")
+    return out
+
+
 def _launch(spec: JobSpec, profile: ClusterProfile) -> list[str]:
+    if spec.steps:
+        return _step_lines(spec, profile)
     s = spec.slurm
     srun_flags, prefix = _container_prefix(profile)
     srun_base = " ".join(["srun", *profile.slurm.srun_extra_args, *srun_flags])
@@ -205,6 +234,7 @@ def render_job(spec: JobSpec, profile: ClusterProfile | None = None) -> str:
         out.append(f"export {k}={v}")
     if spec.alloc_conf:
         out.append(f"export PYTORCH_CUDA_ALLOC_CONF={shlex.quote(spec.alloc_conf)}")
+    out.extend(spec.preamble)
     out.append("")
     out.extend(_launch(spec, prof))
     return "\n".join(out) + "\n"

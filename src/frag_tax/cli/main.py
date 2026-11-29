@@ -273,10 +273,47 @@ def synth(
     typer.echo(f"wrote {out} ({len(tr.events)} events)")
 
 
+def _submit_job(kind: str, set_: list[str], out: Path, dry_run: bool, prof: Any) -> None:
+    """``env-check`` and ``microbench``: one-GPU jobs rendered from the profile (no workload config)."""
+    from pydantic import ValidationError
+
+    from frag_tax.config.common import SlurmSettings
+    from frag_tax.config.workloads import parse_overrides
+    from frag_tax.slurm.jobs import JOB_RENDERERS, output_root
+    from frag_tax.slurm.render import resolved_log_dir
+    from frag_tax.slurm.sweep import run_sbatch
+
+    raw = parse_overrides(set_)
+    bad = [k for k in raw if not k.startswith("slurm.")]
+    if bad:
+        raise typer.BadParameter(f"{kind} only takes slurm settings: use --set slurm.KEY=VALUE, not {bad[0]}")
+    try:
+        slurm = SlurmSettings(**{k.removeprefix("slurm."): v for k, v in raw.items()})
+    except ValidationError as e:
+        raise typer.BadParameter(
+            f"invalid slurm setting: {e.errors()[0]['loc'][0]}: {e.errors()[0]['msg']}"
+        ) from e
+    script = _guard(lambda: JOB_RENDERERS[kind](prof, slurm if raw else None, kind))
+    if dry_run:
+        typer.echo(script, nl=False)
+        return
+    root = Path(prof.rebase_output(out)) / kind
+    root.mkdir(parents=True, exist_ok=True)
+    Path(resolved_log_dir(slurm, prof)).mkdir(parents=True, exist_ok=True)
+    path = root / "job.sbatch"
+    path.write_text(script)
+    job = run_sbatch(str(path))
+    typer.echo(f"submitted job {job}; results will be in {output_root(prof, kind)}/{job}")
+
+
 @app.command()
 def submit(
-    workload: Annotated[str, typer.Argument(help="hf_train | fsdp | inference | lora_swap")],
-    config: Annotated[Path, typer.Option(help="workload YAML")],
+    workload: Annotated[
+        str, typer.Argument(help="hf_train | fsdp | inference | lora_swap | env-check | microbench")
+    ],
+    config: Annotated[
+        Path | None, typer.Option(help="workload YAML (not used by env-check or microbench)")
+    ] = None,
     sweep: Annotated[Path | None, typer.Option(help="sweep YAML (grid over dotted keys)")] = None,
     out: Annotated[Path, typer.Option(help="where to write configs/scripts/manifest")] = Path("results"),
     dry_run: Annotated[bool, typer.Option("--dry-run", help="print the script(s); submit nothing")] = False,
@@ -285,12 +322,20 @@ def submit(
 ) -> None:
     """Render the sbatch script(s) and submit them (``--dry-run`` only prints)."""
     from frag_tax.config.workloads import WORKLOADS, load_config, parse_overrides
+    from frag_tax.slurm.jobs import JOB_RENDERERS
     from frag_tax.slurm.render import render_sbatch
     from frag_tax.slurm.sweep import SweepSpec, run_sbatch, submit_sweep, write_entry
 
-    if workload not in WORKLOADS:
-        raise typer.BadParameter(f"workload must be one of {WORKLOADS}")
     prof = _load_profile(profile)
+    if workload in JOB_RENDERERS:
+        if sweep or config:
+            raise typer.BadParameter(f"{workload} takes no --config or --sweep")
+        _submit_job(workload, set_ or [], out, dry_run, prof)
+        return
+    if workload not in WORKLOADS:
+        raise typer.BadParameter(f"workload must be one of {(*WORKLOADS, *JOB_RENDERERS)}")
+    if config is None:
+        raise typer.BadParameter(f"{workload} needs --config FILE")
     if sweep:
         spec = SweepSpec.model_validate(
             {**yaml.safe_load(sweep.read_text()), "base": str(config), "workload": workload}

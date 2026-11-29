@@ -336,3 +336,12 @@ def test_composite_empty_cache_and_checkpoint_tag() -> None:
     assert cp == {
         7: 3
     }  # the first event of the empty_cache group (its dropped FREE_COMPLETED does not count)
+
+
+def test_snapshots_to_trace_reports_a_changed_snapshot_layout_clearly() -> None:
+    """A snapshot without ``device_traces`` (another PyTorch layout) raised a bare KeyError."""
+    ok = snap([entry("segment_alloc", 0x10, 2 * MiB, 1)])
+    finals: list[dict[str, object]] = [{"segments": []}, {"segments": [], "device_traces": []}]
+    for final in finals:
+        with pytest.raises(SnapshotFormatError, match=r"device_traces\[0\]"):
+            snapshots_to_trace(ok, final, max_entries=1000)
