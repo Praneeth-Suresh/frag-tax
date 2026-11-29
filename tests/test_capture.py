@@ -152,3 +152,41 @@ def test_metadata_tolerates_missing_git_and_nvidia_smi(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(subprocess, "run", boom)
     assert repo_git_sha() is None and driver_version() is None
+
+
+def test_checkpoint_right_before_empty_cache_is_placed_before_the_release() -> None:
+    """Regression: ``empty_cache()`` replaced the checkpoint tag with its own, so the checkpoint landed on
+    the first event *after* the release and ``validate`` compared the pre-release stats (50 MiB reserved)
+    with the post-release state (30 MiB)."""
+    from frag_tax.sim.engine import ReplayOptions, replay
+    from frag_tax.sim.native import NativeAllocator
+    from frag_tax.units import MiB
+
+    ft = FakeTorch("")
+    rec = TraceRecorder(CaptureConfig(max_entries=10_000, checkpoint_every=0), ft)
+    with rec:
+        a = ft.malloc(5 * MiB)
+        ft.malloc(30 * MiB)
+        ft.mem.free(a)
+        rec.checkpoint(1)  # reserved: 20 + 30 MiB
+        ft.cuda.empty_cache()  # releases the 20 MiB segment
+        ft.malloc(3 * MiB)
+    tr = rec.trace
+    assert tr is not None
+    kinds = [e.kind.name for e in tr.events]
+    (cp,) = tr.checkpoints
+    assert (
+        cp.reserved_bytes == 50 * MiB and kinds[cp.event_index] == "SEGMENT_FREE"
+    )  # the start of the release
+    res = replay(tr, NativeAllocator(""), ReplayOptions(validate=True))
+    assert res.mismatch is None, res.mismatch.render() if res.mismatch else ""
+    assert res.checkpoints_checked == 1
+
+
+def test_empty_cache_keeps_the_current_metadata_after_it_returns() -> None:
+    ft = FakeTorch("")
+    rec = TraceRecorder(CaptureConfig(checkpoint_every=0), ft)
+    with rec:
+        rec.checkpoint(4)
+        ft.cuda.empty_cache()
+        assert ft.mem.metadata == "ftax:cp:4"

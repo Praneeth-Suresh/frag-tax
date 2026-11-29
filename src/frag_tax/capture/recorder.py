@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from frag_tax.capture.convert import TAG_CHECKPOINT, TAG_EMPTY_CACHE, snapshots_to_trace
+from frag_tax.capture.convert import TAG_CHECKPOINT, TAG_EMPTY_CACHE, TAG_SEPARATOR, snapshots_to_trace
 from frag_tax.capture.metadata import collect_metadata
 from frag_tax.trace.io import write_trace
 from frag_tax.trace.schema import Trace
@@ -84,7 +84,11 @@ class TraceRecorder:
 
         def tagged_empty_cache() -> None:
             prev = recorder._mem._get_memory_metadata()
-            recorder._mem._set_memory_metadata(TAG_EMPTY_CACHE)
+            # keep a pending checkpoint tag: a checkpoint followed directly by empty_cache() must still
+            # be placed before the release, not after it
+            recorder._mem._set_memory_metadata(
+                f"{TAG_EMPTY_CACHE}{TAG_SEPARATOR}{prev}" if prev else TAG_EMPTY_CACHE
+            )
             try:
                 recorder._orig_empty_cache()
             finally:

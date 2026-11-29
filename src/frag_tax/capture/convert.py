@@ -35,6 +35,8 @@ ACTIONS: dict[str, EventKind] = {
 IGNORED_ACTIONS = frozenset({"snapshot", "annotate", "workspace_snapshot", "device_free"})
 TAG_EMPTY_CACHE = "ftax:empty_cache"
 TAG_CHECKPOINT = "ftax:cp:"
+TAG_SEPARATOR = "|"
+"""Joins tags when one allocator event carries two: ``ftax:empty_cache|ftax:cp:7``."""
 
 
 class RingBufferOverflowError(RuntimeError):
@@ -125,11 +127,11 @@ def snapshot_to_events(snapshot: dict[str, Any], device: int = 0) -> tuple[list[
         kind = ACTIONS.get(action)
         if kind is None:
             raise SnapshotFormatError(f"unknown trace action {action!r}")
-        tag = str(row.get("user_metadata", "") or "")
-        if tag.startswith(TAG_CHECKPOINT):
-            step = int(tag[len(TAG_CHECKPOINT) :])
-            cp_first.setdefault(step, len(events))
-        tagged_empty = tag == TAG_EMPTY_CACHE
+        parts = str(row.get("user_metadata", "") or "").split(TAG_SEPARATOR)
+        for part in parts:
+            if part.startswith(TAG_CHECKPOINT):
+                cp_first.setdefault(int(part[len(TAG_CHECKPOINT) :]), len(events))
+        tagged_empty = parts[0] == TAG_EMPTY_CACHE
         if not tagged_empty:
             close_group()
         t = int(row["time_us"])

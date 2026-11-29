@@ -313,3 +313,26 @@ def test_snapshots_to_trace_with_checkpoints() -> None:
     validate_trace(tr)
     with pytest.raises(RingBufferOverflowError):
         snapshots_to_trace({"segments": []}, snap(raw), max_entries=4)
+
+
+def test_composite_empty_cache_and_checkpoint_tag() -> None:
+    raw = [
+        entry("segment_alloc", 0x10, 2 * MiB, 1),
+        entry("alloc", 0x10, 100, 2),
+        entry("free_requested", 0x10, 100, 3),
+        entry("free_completed", 0x10, 100, 4, user_metadata="ftax:empty_cache|ftax:cp:7"),
+        entry("segment_free", 0x10, 2 * MiB, 5, user_metadata="ftax:empty_cache|ftax:cp:7"),
+        entry("segment_alloc", 0x20, 2 * MiB, 6, user_metadata="ftax:cp:7"),
+    ]
+    events, cp = snapshot_to_events(snap(raw))
+    assert [e.kind for e in events] == [
+        EventKind.SEGMENT_ALLOC,
+        EventKind.ALLOC,
+        EventKind.FREE_REQUESTED,
+        EventKind.SEGMENT_FREE,
+        EventKind.EMPTY_CACHE,
+        EventKind.SEGMENT_ALLOC,
+    ]
+    assert cp == {
+        7: 3
+    }  # the first event of the empty_cache group (its dropped FREE_COMPLETED does not count)
